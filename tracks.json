@@ -110,5 +110,14 @@
     "artist": "Волшебники двора",
     "file": "audio/track16.mp3",
     "emoji": "🎇"
+  },
+  {
+    "id": "t17",
+    "title": "Santa Tell Me",
+    "artist": "Ariana Grande",
+    "file": "audio/track17.mp3",
+    "emoji": "🤶",
+    "cover": "covers/t17.webp",
+    "lyrics": "lyrics/t17.lrc"
   }
 ]
