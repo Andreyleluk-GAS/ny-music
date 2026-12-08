@@ -108,14 +108,17 @@ async function loadTrackLyrics(idx) {
 function syncKaraokeUI(idx) {
   const s = slides[idx];
   if (!s) return;
-  const has = Boolean(s.kData && s.kData.lines.length);
-  const active = karaokeEnabled && has;
+  const hasFile = Boolean(tracks[idx] && tracks[idx].lyrics);
+  const has = s.kLoaded ? Boolean(s.kData && s.kData.lines.length) : hasFile;
+  const active = karaokeEnabled && Boolean(s.kData && s.kData.lines.length);
   s.el.classList.toggle('karaoke-on', active);
   s.kStage.hidden = !active;
   if (s.kBtn) {
-    s.kBtn.hidden = !tracks[idx].lyrics;
+    s.kBtn.classList.toggle('k-has', has);
+    s.kBtn.classList.toggle('k-none', !has);
     s.kBtn.classList.toggle('on', active);
     s.kBtn.setAttribute('aria-pressed', String(active));
+    s.kBtn.title = has ? 'Караоке-текст' : 'Нет текста караоке';
   }
   if (active) {
     s.kLastLine = -2;
@@ -1100,14 +1103,14 @@ function buildSlide(t, i, total, counts, mine) {
     reactBtns.push(b);
   });
 
+  const hasLrc = Boolean(t.lyrics);
   const kBtn = document.createElement('button');
-  kBtn.className = 'rail-btn mini k-toggle' + (karaokeEnabled ? ' on' : '');
-  kBtn.hidden = !t.lyrics;
-  kBtn.setAttribute('aria-label', 'Текст караоке');
-  kBtn.setAttribute('aria-pressed', String(karaokeEnabled));
-  kBtn.title = 'Караоке-текст';
+  kBtn.className = 'rail-btn mini k-toggle ' + (hasLrc ? 'k-has' : 'k-none') + (hasLrc && karaokeEnabled ? ' on' : '');
+  kBtn.setAttribute('aria-label', hasLrc ? 'Текст караоке' : 'Нет текста караоке');
+  kBtn.setAttribute('aria-pressed', String(hasLrc && karaokeEnabled));
+  kBtn.title = hasLrc ? 'Караоке-текст' : 'Нет текста караоке';
   kBtn.innerHTML = `<span class="rail-circle"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></span>`;
-  kBtn.onclick = toggleKaraoke;
+  kBtn.onclick = () => { if (tracks[i] && tracks[i].lyrics) toggleKaraoke(); };
   rail.appendChild(kBtn);
 
   const shufBtn = document.createElement('button');
