@@ -1,0 +1,7 @@
+# Локальные утилиты и резервные копии (не загружаются на GitHub)
+Track Manager.exe
+manager/
+audio_*/
+*.log
+.DS_Store
+Thumbs.db

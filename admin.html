@@ -205,6 +205,23 @@ details.help a { color: #7ce8ff; }
 .sync-current .nxt { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
 .sync-progress { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
 
+.diff-sec {
+  margin-top: 10px; padding: 10px 12px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+}
+.diff-sec h4 { margin: 0 0 6px; font-size: 0.84rem; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+.diff-sec ul { margin: 0; padding-left: 18px; font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+.diff-sec.remote { border-color: rgba(124, 232, 255, 0.45); background: rgba(124, 232, 255, 0.07); }
+.diff-sec.conflict { border-color: rgba(247, 207, 118, 0.55); background: rgba(247, 207, 118, 0.09); }
+.diff-sec.danger { border-color: rgba(255, 77, 109, 0.45); background: rgba(255, 77, 109, 0.08); }
+.diff-sec.ok { border-color: rgba(52, 211, 153, 0.48); background: rgba(52, 211, 153, 0.1); }
+.unreg-banner {
+  margin-top: 10px; padding: 10px 12px; border-radius: 14px;
+  background: rgba(247, 207, 118, 0.1); border: 1px solid var(--border-gold);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
 .toast {
   position: fixed; top: 16px; right: 16px; z-index: 90; max-width: 340px;
   padding: 11px 15px; border-radius: 14px; font-size: 0.86rem; font-weight: 700;
@@ -224,8 +241,24 @@ details.help a { color: #7ce8ff; }
     <a class="nav-link" href="./">← Открыть плеер</a>
   </header>
 
-  <!-- 1. Подключение к GitHub -->
-  <section class="box">
+  <!-- 1A. Локальный режим (автоматически на http://localhost:8085) -->
+  <section class="box" id="localBox" hidden>
+    <div class="box-head">
+      <h2>🏠 Локальный режим (папки проекта)</h2>
+      <span id="localStatus" class="pill ok">Синхронизировано с диском</span>
+    </div>
+    <p style="margin:0; font-size:0.83rem; color:var(--muted); line-height:1.45">
+      Изменения сохраняются напрямую в локальные папки <b>audio/</b>, <b>covers/</b>, <b>lyrics/</b> и <b>tracks.json</b> — можно сразу тестировать на <a href="./" style="color:#7ce8ff">localhost:8085</a>. Стабильные ID треков защищают реакции в Yandex DB.
+    </p>
+    <div class="btn-row">
+      <button class="btn gold" id="openSyncGitBtn">🔄 Проверить и синхронизировать с GitHub</button>
+      <button class="btn sm" id="rescanLocalBtn">📂 Пересканировать локальные папки</button>
+    </div>
+    <div id="unregBanner" class="unreg-banner" hidden></div>
+  </section>
+
+  <!-- 1B. Подключение к GitHub (онлайн-режим на GitHub Pages / с телефона) -->
+  <section class="box" id="githubBox">
     <div class="box-head">
       <h2>🔐 Подключение к GitHub</h2>
       <span id="connStatus" class="pill">Не подключено</span>
@@ -381,9 +414,25 @@ details.help a { color: #7ce8ff; }
   </div>
 </div>
 
+<!-- Модалка двусторонней синхронизации Local <-> GitHub -->
+<div class="modal-bg" id="syncGitModal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🔄 Синхронизация: Локал ↔ GitHub</h3>
+      <button class="btn sm" id="closeSyncGitBtn">✕</button>
+    </div>
+    <div id="syncGitBody" style="font-size:0.86rem; color:var(--muted)">Проверка различий с GitHub (git fetch)...</div>
+    <label id="syncCodeWrap" style="display:none; align-items:center; gap:8px; margin-top:12px; font-size:0.82rem; color:var(--gold-bright); cursor:pointer">
+      <input type="checkbox" id="syncIncludeCode">
+      <span id="syncIncludeCodeLbl">Также загрузить изменения кода сайта</span>
+    </label>
+    <div class="btn-row" id="syncGitActions" style="justify-content:flex-end; margin-top:14px"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <script src="emoji.js?v=1"></script>
-<script src="admin.js?v=5"></script>
+<script src="admin.js?v=6"></script>
 </body>
 </html>

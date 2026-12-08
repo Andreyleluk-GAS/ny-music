@@ -4,15 +4,18 @@
 const $ = id => document.getElementById(id);
 
 const state = {
-  connected: false,
+  localMode: false,      // true на http://localhost:8085 с local-server.js
+  connected: false,      // true в онлайн-режиме (GitHub API)
   tracks: [],            // текущий рабочий массив треков
   originalTracks: [],    // снимок после загрузки
-  // Локальные ожидающие публикации изменения:
+  nextIdMin: 1,          // минимально допустимый номер следующего стабильного ID
+  unregisteredAudio: [], // файлы в локальной audio/, которых нет в tracks.json
+  // Локальные ожидающие сохранения/публикации изменения:
   pendingAudio: new Map(),   // trackId -> { file, ext, objectUrl }
   pendingCovers: new Map(),  // trackId -> { base64, ext, dataUrl } | null (null = удалить обложку)
   pendingLyrics: new Map(),  // trackId -> string (текст lrc) | null (null = удалить lrc)
   previewCovers: new Map(),  // coverPath -> dataUrl (мгновенный показ после публикации)
-  deletedPaths: new Set(),   // пути файлов на удаление в GitHub
+  deletedPaths: new Set(),   // пути файлов на удаление
   cacheBust: Date.now(),
   dirty: false,
   editingIdx: -1,            // индекс трека в state.tracks
@@ -56,12 +59,19 @@ function loadCfg() {
 }
 
 function nextTrackId() {
-  let max = 0;
+  let max = state.nextIdMin - 1;
   for (const t of state.tracks) {
     const m = String(t.id || '').match(/^t(\d+)$/);
     if (m) max = Math.max(max, Number(m[1]));
   }
-  return `t${max + 1}`;
+  const next = max + 1;
+  state.nextIdMin = next + 1;
+  return `t${next}`;
+}
+
+function updateNextIdHint(nextIdStr) {
+  const m = String(nextIdStr || '').match(/^t(\d+)$/);
+  if (m) state.nextIdMin = Math.max(state.nextIdMin, Number(m[1]));
 }
 
 function usedEmojis(exceptIdx = -1) {
@@ -323,7 +333,310 @@ async function ghReq(path, options = {}) {
   return data;
 }
 
+/* ===== Локальный режим (http://localhost:8085 + local-server.js) ===== */
+function renderUnregisteredBanner() {
+  const box = $('unregBanner');
+  if (!state.localMode || !state.unregisteredAudio.length) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const names = state.unregisteredAudio.map(f => f.name).join(', ');
+  box.hidden = false;
+  box.innerHTML = `
+    <div>📂 В локальной папке <b>audio/</b> найдены новые файлы вне плейлиста: <b></b></div>
+    <button class="btn sm gold" type="button" id="addUnregBtn">+ Добавить в плейлист</button>
+  `;
+  box.querySelector('b:last-of-type').textContent = names;
+  box.querySelector('#addUnregBtn').onclick = async () => {
+    const items = state.unregisteredAudio.map(f => {
+      const base = f.name.replace(/\.[^.]+$/, '').replace(/^\d+[\s._-]+/, '').replace(/_/g, ' ').trim();
+      const parts = base.split(/\s+[-–—]\s+/);
+      const artist = parts.length >= 2 ? parts[0].trim() : '';
+      const title = parts.length >= 2 ? parts.slice(1).join(' - ').trim() : (base || f.name);
+      const emoji = window.SmartEmoji ? window.SmartEmoji.pick(title, artist, usedEmojis()) : '🎄';
+      return { path: f.path, title, artist, emoji };
+    });
+    const r = await fetch('/api/local/reconcile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ addAudio: items })
+    });
+    const data = await r.json();
+    if (!r.ok || !data.ok) { toast(`Ошибка: ${data.error || r.status}`, 5000); return; }
+    applyLocalState(data);
+    toast(`Добавлено в локальный плейлист: ${items.length} ✓`);
+  };
+}
+
+function applyLocalState(data) {
+  state.localMode = true;
+  state.connected = false;
+  state.cacheBust = Date.now();
+  state.tracks = data.tracks || [];
+  state.originalTracks = JSON.parse(JSON.stringify(state.tracks));
+  state.unregisteredAudio = data.unregisteredAudio || [];
+  updateNextIdHint(data.nextId);
+  clearPending();
+
+  $('localBox').hidden = false;
+  $('githubBox').hidden = true;
+  $('publishBtn').textContent = '💾 Сохранить в локальные папки';
+  $('localStatus').className = 'pill ok';
+  $('localStatus').textContent = `🏠 Локальные папки (${state.tracks.length} треков)`;
+  renderUnregisteredBanner();
+  renderList();
+}
+
+async function detectAndLoadLocal(showToast = false) {
+  const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+  if (!isLocalHost) return false;
+  try {
+    const r = await fetch('/api/local/status?t=' + Date.now());
+    if (!r.ok) return false;
+    const data = await r.json();
+    if (!data || !data.ok || data.mode !== 'local') return false;
+    applyLocalState(data);
+    if (showToast) {
+      toast(data.linked && data.linked.length
+        ? `Папки пересканированы · автоподвязано: ${data.linked.length} ✓`
+        : 'Локальные папки синхронизированы ✓');
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function saveLocalToDisk() {
+  const btn = $('publishBtn');
+  btn.disabled = true;
+  const setStatus = txt => { $('pubInfo').textContent = txt; };
+  try {
+    setStatus('Подготовка файлов для записи на диск...');
+    const audioUploads = [];
+    for (const [id, info] of state.pendingAudio.entries()) {
+      const t = state.tracks.find(x => x.id === id);
+      if (!t) continue;
+      setStatus(`Копирование MP3: ${t.title}...`);
+      const buf = await info.file.arrayBuffer();
+      audioUploads.push({ id, path: t.file, base64: arrayBufferToBase64(buf) });
+    }
+    const coverUploads = [];
+    for (const [id, cov] of state.pendingCovers.entries()) {
+      const t = state.tracks.find(x => x.id === id);
+      if (!t || !cov || !t.cover) continue;
+      coverUploads.push({ id, path: t.cover, base64: cov.base64 });
+    }
+    const lyricsUploads = [];
+    for (const [id, lrcText] of state.pendingLyrics.entries()) {
+      const t = state.tracks.find(x => x.id === id);
+      if (!t || !lrcText || !t.lyrics) continue;
+      lyricsUploads.push({ id, path: t.lyrics, text: lrcText });
+    }
+
+    setStatus('Сохранение в локальные папки...');
+    const resp = await fetch('/api/local/tracks/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tracks: state.tracks,
+        audioUploads,
+        coverUploads,
+        lyricsUploads,
+        deletedPaths: [...state.deletedPaths]
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+
+    state.cacheBust = Date.now();
+    state.tracks = data.tracks;
+    state.originalTracks = JSON.parse(JSON.stringify(data.tracks));
+    updateNextIdHint(data.nextId);
+    clearPending();
+    $('localStatus').textContent = `🏠 Локальные папки (${state.tracks.length} треков)`;
+    renderList();
+    toast('💾 Сохранено на диск! Можно сразу тестировать на localhost:8085', 4500);
+    return true;
+  } catch (e) {
+    console.error(e);
+    toast(`Ошибка сохранения: ${e.message}`, 6000);
+    updatePublishBar();
+    return false;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ===== Модалка двусторонней синхронизации Local <-> GitHub ===== */
+function escHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function openSyncGitModal() {
+  if (state.dirty) {
+    const ok = await saveLocalToDisk();
+    if (!ok) return;
+  }
+  $('syncGitModal').hidden = false;
+  $('syncGitBody').innerHTML = '<div style="padding:12px 0">⏳ Выполняется <code>git fetch origin main</code> и сравнение локальных папок с GitHub...</div>';
+  $('syncCodeWrap').style.display = 'none';
+  $('syncGitActions').innerHTML = '';
+
+  try {
+    const r = await fetch('/api/local/sync/diff?t=' + Date.now());
+    const diff = await r.json();
+    if (!diff || !diff.ok) {
+      $('syncGitBody').innerHTML = `<div class="diff-sec danger"><h4>⚠️ Ошибка связи с GitHub</h4><div style="font-size:0.82rem">${escHtml(diff && diff.error || 'Неизвестная ошибка')}</div></div>`;
+      $('syncGitActions').innerHTML = '<button class="btn" type="button" id="syncCancelBtn">Закрыть</button>';
+      $('syncCancelBtn').onclick = () => { $('syncGitModal').hidden = true; };
+      return;
+    }
+    renderSyncDiffModal(diff);
+  } catch (e) {
+    $('syncGitBody').innerHTML = `<div class="diff-sec danger"><h4>⚠️ Ошибка</h4><div>${escHtml(e.message)}</div></div>`;
+    $('syncGitActions').innerHTML = '<button class="btn" type="button" id="syncCancelBtn">Закрыть</button>';
+    $('syncCancelBtn').onclick = () => { $('syncGitModal').hidden = true; };
+  }
+}
+
+function renderSyncDiffModal(diff) {
+  const parts = [];
+  if (diff.isIdentical) {
+    parts.push('<div class="diff-sec ok"><h4>✓ Локальные папки и GitHub полностью одинаковы</h4><div style="font-size:0.82rem;color:#a7f3d0">Расхождений в tracks.json, audio/, covers/, lyrics/ и коде сайта нет.</div></div>');
+  } else {
+    if (diff.tracksRemoteOnly.length || diff.remoteOnlyFiles.length) {
+      const items = [];
+      for (const t of diff.tracksRemoteOnly) items.push(`<b>Новый трек онлайн (${escHtml(t.id)}):</b> ${escHtml(t.title)} — ${escHtml(t.artist)}`);
+      for (const f of diff.remoteOnlyFiles) items.push(`Файл онлайн: <code>${escHtml(f.path)}</code> (${escHtml(f.action)})`);
+      parts.push(`<div class="diff-sec remote"><h4>🔵 Есть на GitHub, но нет локально (${items.length})</h4><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></div>`);
+    }
+    if (diff.conflictFiles.length) {
+      const items = diff.conflictFiles.map(f => `<code>${escHtml(f.path)}</code> — изменён и локально, и на GitHub`);
+      parts.push(`<div class="diff-sec conflict"><h4>🟡 Изменены с обеих сторон (${items.length})</h4><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></div>`);
+    }
+    if (diff.tracksLocalOnly.length || diff.localOnlyFiles.length || diff.orderChanged) {
+      const items = [];
+      for (const t of diff.tracksLocalOnly) items.push(`<b>Новый локальный трек (${escHtml(t.id)}):</b> ${escHtml(t.title)} — ${escHtml(t.artist)}`);
+      if (diff.orderChanged) items.push('<b>Изменён порядок треков</b> (ID и реакции сохраняются)');
+      for (const f of diff.localOnlyFiles) items.push(`Локальный файл: <code>${escHtml(f.path)}</code>`);
+      parts.push(`<div class="diff-sec ok"><h4>🟢 Локальные изменения к отправке (${items.length})</h4><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></div>`);
+    }
+    if (diff.tracksDeletedLocal.length || diff.deletedLocallyFiles.length) {
+      const items = [];
+      for (const t of diff.tracksDeletedLocal) items.push(`<b>Удалён трек (${escHtml(t.id)}):</b> ${escHtml(t.title)}`);
+      for (const f of diff.deletedLocallyFiles) items.push(`Удалён файл: <code>${escHtml(f.path)}</code>`);
+      parts.push(`<div class="diff-sec danger"><h4>🔴 Удалены локально (${items.length})</h4><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></div>`);
+    }
+  }
+
+  $('syncGitBody').innerHTML = parts.join('') || '<div class="diff-sec ok"><h4>✓ Контент (audio, covers, lyrics, tracks.json) совпадает</h4></div>';
+
+  // Опциональная галочка для кода сайта
+  if (diff.codeChanges && diff.codeChanges.length) {
+    $('syncCodeWrap').style.display = 'flex';
+    $('syncIncludeCode').checked = false;
+    const sample = diff.codeChanges.slice(0, 4).map(c => c.path).join(', ') + (diff.codeChanges.length > 4 ? ` и ещё ${diff.codeChanges.length - 4}` : '');
+    $('syncIncludeCodeLbl').textContent = `Также загрузить изменения кода сайта (${diff.codeChanges.length}: ${sample})`;
+  } else {
+    $('syncCodeWrap').style.display = 'none';
+    $('syncIncludeCode').checked = false;
+  }
+
+  const acts = $('syncGitActions');
+  acts.innerHTML = '';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn';
+  cancelBtn.type = 'button';
+  cancelBtn.textContent = diff.isIdentical ? 'Закрыть' : 'Отмена';
+  cancelBtn.onclick = () => { $('syncGitModal').hidden = true; };
+  acts.appendChild(cancelBtn);
+
+  if (diff.hasRemoteChanges) {
+    const pullBtn = document.createElement('button');
+    pullBtn.className = 'btn gold';
+    pullBtn.type = 'button';
+    pullBtn.textContent = '⬇️ Скачать с GitHub в локал и объединить';
+    pullBtn.onclick = () => runLocalPull(pullBtn);
+    acts.appendChild(pullBtn);
+
+    const forceBtn = document.createElement('button');
+    forceBtn.className = 'btn danger';
+    forceBtn.type = 'button';
+    forceBtn.textContent = '⬆️ Отменить онлайн и записать локал';
+    forceBtn.onclick = () => {
+      const warnList = [
+        ...diff.tracksRemoteOnly.map(t => `• Трек ${t.id}: ${t.title}`),
+        ...diff.remoteOnlyFiles.map(f => `• Файл: ${f.path}`),
+        ...diff.conflictFiles.map(f => `• Конфликт: ${f.path}`)
+      ].slice(0, 12).join('\n');
+      if (!confirm(`ВНИМАНИЕ! Онлайн-изменения, которых нет локально, будут затёрты локальной версией:\n\n${warnList}\n\nПродолжить перезапись GitHub строго локальными папками?`)) return;
+      runLocalPush('overwrite', forceBtn);
+    };
+    acts.appendChild(forceBtn);
+  } else if (!diff.isIdentical) {
+    const pushBtn = document.createElement('button');
+    pushBtn.className = 'btn gold';
+    pushBtn.type = 'button';
+    pushBtn.textContent = '🚀 Загрузить на GitHub';
+    pushBtn.onclick = () => runLocalPush('safe', pushBtn);
+    acts.appendChild(pushBtn);
+  }
+}
+
+async function runLocalPull(btn) {
+  btn.disabled = true;
+  btn.textContent = '⏳ Скачивание в локал...';
+  try {
+    const r = await fetch('/api/local/sync/pull', { method: 'POST' });
+    const data = await r.json();
+    if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    applyLocalState(data);
+    $('syncGitModal').hidden = true;
+    toast(`⬇️ Скачано в локал: файлов ${data.downloaded.length}, треков добавлено ${data.addedTracks.length}. Можно продолжать редактирование!`, 5500);
+  } catch (e) {
+    toast(`Ошибка скачивания: ${e.message}`, 6000);
+    btn.disabled = false;
+    btn.textContent = '⬇️ Скачать с GitHub в локал и объединить';
+  }
+}
+
+async function runLocalPush(mode, btn) {
+  btn.disabled = true;
+  const origText = btn.textContent;
+  btn.textContent = '⏳ Отправка на GitHub...';
+  try {
+    const includeCode = Boolean($('syncIncludeCode') && $('syncIncludeCode').checked);
+    const r = await fetch('/api/local/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, includeCode })
+    });
+    const data = await r.json();
+    if (r.status === 409 && data.needsDecision && data.diff) {
+      renderSyncDiffModal(data.diff);
+      return;
+    }
+    if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    $('syncGitModal').hidden = true;
+    await detectAndLoadLocal(false);
+    toast(data.noop
+      ? (data.message || 'Локал и GitHub уже совпадают')
+      : `🎉 Синхронизировано с GitHub (${data.commitSha})! Локал и онлайн полностью одинаковы.`, 5500);
+  } catch (e) {
+    toast(`Ошибка отправки: ${e.message}`, 6000);
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+}
+
 async function loadPlaylist(fromGitHub = false) {
+  if (!fromGitHub) {
+    const localOk = await detectAndLoadLocal(false);
+    if (localOk) return;
+  }
   const statusEl = $('connStatus');
   if (fromGitHub) {
     saveCfg();
@@ -950,7 +1263,10 @@ function tapSyncLine() {
 
 /* ===== Привязка событий ===== */
 $('connectBtn').onclick = () => loadPlaylist(true);
-$('reloadBtn').onclick = () => loadPlaylist(Boolean(getCfg().token));
+$('reloadBtn').onclick = () => (state.localMode ? detectAndLoadLocal(true) : loadPlaylist(Boolean(getCfg().token)));
+$('openSyncGitBtn').onclick = openSyncGitModal;
+$('rescanLocalBtn').onclick = () => detectAndLoadLocal(true);
+$('closeSyncGitBtn').onclick = () => { $('syncGitModal').hidden = true; };
 $('forgetTokenBtn').onclick = () => {
   localStorage.removeItem('ny_adm_token');
   $('ghToken').value = '';
@@ -969,7 +1285,7 @@ dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
 dz.ondragleave = () => dz.classList.remove('over');
 dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); handleNewMp3Files(e.dataTransfer.files); };
 
-$('publishBtn').onclick = publishToGitHub;
+$('publishBtn').onclick = () => (state.localMode ? saveLocalToDisk() : publishToGitHub());
 $('discardBtn').onclick = () => {
   if (!confirm('Отменить все неопубликованные изменения?')) return;
   state.tracks = JSON.parse(JSON.stringify(state.originalTracks));
