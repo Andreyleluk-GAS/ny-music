@@ -123,7 +123,7 @@ $otherChanges = @()
 foreach ($line in $allStatus) {
     if ($line.Length -gt 3) {
         $filePath = $line.Substring(3).Trim('"', ' ')
-        if ($filePath -ne "tracks.json" -and -not $filePath.StartsWith("audio/") -and -not $filePath.StartsWith("audio\")) {
+        if ($filePath -ne "tracks.json" -and -not $filePath.StartsWith("audio/") -and -not $filePath.StartsWith("audio\") -and -not $filePath.StartsWith("lyrics/") -and -not $filePath.StartsWith("lyrics\") -and -not $filePath.StartsWith("covers/") -and -not $filePath.StartsWith("covers\")) {
             $otherChanges += $filePath
         }
     }
@@ -149,8 +149,11 @@ Write-Step "Анализ изменений в tracks.json и audio/..."
 # 1) Сбрасываем любой ранее созданный индекс, чтобы чужие файлы не попали случайно
 git restore --staged . 2>$null | Out-Null
 
-# 2) Индексируем СТРОГО tracks.json и папку audio/
-git add -- tracks.json audio 2>&1 | Out-Null
+# 2) Индексируем СТРОГО tracks.json, audio/, lyrics/ и covers/
+$stageTargets = @("tracks.json", "audio")
+if (Test-Path "lyrics") { $stageTargets += "lyrics" }
+if (Test-Path "covers") { $stageTargets += "covers" }
+git add -- $stageTargets 2>&1 | Out-Null
 
 # 3) Смотрим изменения ТОЛЬКО среди проиндексированных файлов
 $staged = git diff --cached --name-status 2>&1

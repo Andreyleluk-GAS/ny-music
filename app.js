@@ -17,6 +17,202 @@ let currentSkin = 'classic'; // По умолчанию открывается �
 let classicCards = [], slides = [], storyBtns = [], sheetItems = [];
 let userStarted = false, repeatOne = false, hasSwiped = false;
 let programmaticScroll = false, scrollLockTimer = null;
+let karaokeEnabled = localStorage.getItem('ny_karaoke') !== '0';
+const lyricsCache = new Map();
+
+function renderBadgeInto(el, t) {
+  if (!el || !t) return;
+  el.innerHTML = '';
+  if (t.cover) {
+    el.classList.add('has-cover-img');
+    const img = document.createElement('img');
+    img.className = 'cover-img';
+    img.src = t.cover;
+    img.alt = t.title || '';
+    img.loading = 'lazy';
+    img.onerror = () => {
+      el.classList.remove('has-cover-img');
+      el.textContent = t.emoji || '🎄';
+    };
+    el.appendChild(img);
+  } else {
+    el.classList.remove('has-cover-img');
+    el.textContent = t.emoji || '🎄';
+  }
+}
+
+/* ===== Караоке (LRC-парсер и синхронизация 60fps) ===== */
+function parseLrc(raw) {
+  const lines = [];
+  let offsetSec = 0;
+  const rows = String(raw || '').split(/\r?\n/);
+  const timeRe = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  for (const row of rows) {
+    const offMatch = row.match(/^\[offset:\s*([+-]?\d+)\s*\]$/i);
+    if (offMatch) { offsetSec = Number(offMatch[1]) / 1000; continue; }
+    if (/^\[(ti|ar|al|au|by|re|ve|length):/i.test(row.trim())) continue;
+    const times = [];
+    let m;
+    timeRe.lastIndex = 0;
+    while ((m = timeRe.exec(row)) !== null) {
+      const min = Number(m[1]);
+      const sec = Number(m[2]);
+      const frac = m[3] ? Number(m[3].padEnd(3, '0')) / 1000 : 0;
+      times.push(min * 60 + sec + frac);
+    }
+    const text = row.replace(timeRe, '').trim();
+    if (times.length && text) {
+      for (const tm of times) lines.push({ time: Math.max(0, tm + offsetSec), text });
+    }
+  }
+  if (lines.length >= 2) {
+    lines.sort((a, b) => a.time - b.time);
+    return { synced: true, lines };
+  }
+  const plain = rows
+    .map(r => r.replace(timeRe, '').trim())
+    .filter(Boolean)
+    .map(text => ({ time: null, text }));
+  return plain.length ? { synced: false, lines: plain } : null;
+}
+
+async function loadTrackLyrics(idx) {
+  const t = tracks[idx];
+  if (!t || !t.lyrics) return null;
+  if (lyricsCache.has(t.id)) return lyricsCache.get(t.id);
+  const p = fetch(t.lyrics)
+    .then(r => (r.ok ? r.text() : ''))
+    .then(txt => parseLrc(txt))
+    .catch(() => null);
+  lyricsCache.set(t.id, p);
+  return p;
+}
+
+function syncKaraokeUI(idx) {
+  const s = slides[idx];
+  if (!s) return;
+  const has = Boolean(s.kData && s.kData.lines.length);
+  const active = karaokeEnabled && has;
+  s.el.classList.toggle('karaoke-on', active);
+  s.kStage.hidden = !active;
+  if (s.kBtn) {
+    s.kBtn.hidden = !tracks[idx].lyrics;
+    s.kBtn.classList.toggle('on', active);
+    s.kBtn.setAttribute('aria-pressed', String(active));
+  }
+  if (active) {
+    s.kLastLine = -2;
+    updateKaraokeFrame(idx);
+  }
+}
+
+function toggleKaraoke() {
+  karaokeEnabled = !karaokeEnabled;
+  localStorage.setItem('ny_karaoke', karaokeEnabled ? '1' : '0');
+  slides.forEach((_, idx) => syncKaraokeUI(idx));
+}
+
+function seekToLyric(idx, timeSec) {
+  if (timeSec == null || !isFinite(timeSec)) return;
+  if (idx !== cur) {
+    play(idx, timeSec);
+  } else {
+    const d = activeDeck();
+    if (d.el.readyState >= 1) d.el.currentTime = timeSec;
+    if (d.el.paused) resumeActive();
+  }
+}
+
+async function ensureSlideLyrics(idx) {
+  const s = slides[idx];
+  if (!s || s.kLoaded) { if (s) syncKaraokeUI(idx); return; }
+  s.kLoaded = true;
+  const data = await loadTrackLyrics(idx);
+  s.kData = data;
+  if (!data || !data.lines.length) {
+    syncKaraokeUI(idx);
+    return;
+  }
+  s.kList.innerHTML = '';
+  s.kEls = data.lines.map((line, li) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'k-line';
+    btn.dataset.li = li;
+    const span = document.createElement('span');
+    span.className = 'k-text';
+    span.textContent = line.text;
+    btn.appendChild(span);
+    btn.onclick = ev => {
+      ev.stopPropagation();
+      if (data.synced) seekToLyric(idx, line.time);
+      else if (idx === cur && activeDeck().el.duration) {
+        seekToLyric(idx, (li / data.lines.length) * activeDeck().el.duration);
+      } else {
+        play(idx);
+      }
+    };
+    s.kList.appendChild(btn);
+    return btn;
+  });
+  syncKaraokeUI(idx);
+}
+
+function updateKaraokeFrame(idx) {
+  const s = slides[idx];
+  if (!s || !s.kData || !s.kEls || !s.kEls.length || s.kStage.hidden) return;
+  const data = s.kData;
+  const lines = data.lines;
+  const isCurrent = idx === cur;
+  const d = activeDeck();
+  const t = isCurrent ? (d.el.currentTime || 0) : 0;
+  const dur = isCurrent && isFinite(d.el.duration) && d.el.duration > 0 ? d.el.duration : 0;
+
+  let activeLine = -1;
+  let progress = 0;
+
+  if (data.synced) {
+    for (let i = 0; i < lines.length; i++) {
+      if (t + 0.08 >= lines[i].time) activeLine = i;
+      else break;
+    }
+    if (activeLine >= 0) {
+      const start = lines[activeLine].time;
+      const nextStart = activeLine + 1 < lines.length ? lines[activeLine + 1].time : (dur > start ? dur : start + 4.5);
+      const span = Math.max(0.4, Math.min(nextStart - start, 12));
+      progress = Math.max(0, Math.min(1, (t - start) / span));
+    }
+  } else if (dur > 0 && isCurrent) {
+    const pos = (t / dur) * lines.length;
+    activeLine = Math.min(lines.length - 1, Math.floor(pos));
+    progress = Math.max(0, Math.min(1, pos - activeLine));
+  } else {
+    activeLine = 0;
+    progress = 0;
+  }
+
+  if (activeLine !== s.kLastLine) {
+    s.kLastLine = activeLine;
+    for (let i = 0; i < s.kEls.length; i++) {
+      const el = s.kEls[i];
+      el.classList.toggle('active', i === activeLine);
+      el.classList.toggle('past', activeLine >= 0 && i < activeLine);
+      if (i !== activeLine) el.style.removeProperty('--kp');
+    }
+    const focusIdx = activeLine >= 0 ? activeLine : 0;
+    const targetEl = s.kEls[focusIdx];
+    if (targetEl && s.kStage.clientHeight) {
+      const centerY = s.kStage.clientHeight * 0.5;
+      const offset = centerY - (targetEl.offsetTop + targetEl.offsetHeight / 2);
+      s.kList.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+    }
+  }
+
+  if (activeLine >= 0 && s.kEls[activeLine]) {
+    const pct = (isCurrent ? progress * 100 : 0).toFixed(1) + '%';
+    s.kEls[activeLine].style.setProperty('--kp', pct);
+  }
+}
 
 /* ===== Реакции: хранилище (Yandex Cloud + localStorage кэш) ===== */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -277,9 +473,9 @@ function setAllProgress(idx, val, tCurStr, tDurStr) {
   }
 }
 
-function play(i) {
+function play(i, startAtSec = 0) {
   if (i < 0 || i >= tracks.length) return;
-  if (i === cur) { toggle(); return; }
+  if (i === cur && !startAtSec) { toggle(); return; }
   userStarted = true;
   ensureAudioCtx();
   const gen = ++switchGen;
@@ -336,6 +532,13 @@ function play(i) {
   nextDeck.el.addEventListener('playing', onStarted);
   nextDeck.el.addEventListener('timeupdate', onStarted);
   nextDeck.el.src = t.file;
+  if (startAtSec > 0) {
+    const applyStartSeek = () => {
+      try { nextDeck.el.currentTime = startAtSec; } catch (_) {}
+      nextDeck.el.removeEventListener('loadedmetadata', applyStartSeek);
+    };
+    nextDeck.el.addEventListener('loadedmetadata', applyStartSeek);
+  }
 
   const p = nextDeck.el.play();
   if (p && p.then) {
@@ -355,8 +558,10 @@ function play(i) {
   $('player').hidden = false;
   $('pTitle').textContent = t.title;
   $('pArtist').textContent = t.artist;
-  $('pCover').textContent = t.emoji;
+  renderBadgeInto($('pCover'), t);
   setAllProgress(i, 0, '0:00', '0:00');
+  ensureSlideLyrics(i);
+  if (i + 1 < tracks.length) ensureSlideLyrics(i + 1);
   sync();
 
   if ('mediaSession' in navigator) {
@@ -518,9 +723,12 @@ function setSkin(skin) {
     window.scrollTo(0, 0);
     buildGramLights();
     const target = cur >= 0 ? cur : visibleIdx;
+    ensureSlideLyrics(target);
+    if (target + 1 < tracks.length) ensureSlideLyrics(target + 1);
     requestAnimationFrame(() => {
       scrollToSlide(target, true);
       refreshMarquees();
+      syncKaraokeUI(target);
     });
   } else {
     buildClassicLights();
@@ -642,6 +850,8 @@ function startWaveLoop() {
       wavePhase += 0.055;
       const playing = isActivePlaying();
       const targetIdx = cur >= 0 ? cur : visibleIdx;
+      updateKaraokeFrame(targetIdx);
+      if (visibleIdx !== targetIdx) updateKaraokeFrame(visibleIdx);
       const s = slides[targetIdx];
       if (s && s.waveCv) {
         const cv = s.waveCv;
@@ -713,12 +923,13 @@ function buildSlide(t, i, total, counts, mine) {
   card.innerHTML = `
     <div class="art-stage">${scene.svg}</div>
     <div class="card-scrim"></div>
+    <div class="karaoke-stage" hidden><div class="karaoke-list"></div></div>
     <div class="card-top">
       <span class="track-chip"><span class="live-dot"></span><span class="st-lbl">Нажми · Слушать</span></span>
       <span class="track-num">${pad2(i + 1)} / ${pad2(total)}</span>
     </div>
     <div class="tap-badge" aria-hidden="true">
-      <svg class="ic-play" viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M8.2 5.2a1.4 1.4 0 0 1 2.13-1.19l9.7 5.8a1.4 1.4 0 0 1 0 2.4l-9.7 5.8A1.4 1.4 0 0 1 8.2 16.8V5.2z"/></svg>
+      <svg class="ic-play" viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M7.5 5.6a1.3 1.3 0 0 1 1.98-1.1l10.2 6.4a1.3 1.3 0 0 1 0 2.2l-10.2 6.4a1.3 1.3 0 0 1-1.98-1.1V5.6z"/></svg>
       <svg class="ic-pause" viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="2"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="2"/></svg>
     </div>
     <div class="dbl-pop" aria-hidden="true">🔥</div>
@@ -736,14 +947,14 @@ function buildSlide(t, i, total, counts, mine) {
       </div>
       <div class="ctrl-row">
         <button class="c-btn c-prev" aria-label="Предыдущий трек">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="4" y="5" width="2.6" height="14" rx="1.3"/><path d="M19.5 6.4a1.2 1.2 0 0 0-1.85-1.01L8.9 11a1.2 1.2 0 0 0 0 2.02l8.75 5.6A1.2 1.2 0 0 0 19.5 17.6V6.4z"/></svg>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="4.5" y="5" width="2.6" height="14" rx="1.3"/><path d="M19.5 6.4a1.2 1.2 0 0 0-1.85-1.01L8.9 11a1.2 1.2 0 0 0 0 2.02l8.75 5.6A1.2 1.2 0 0 0 19.5 17.6V6.4z"/></svg>
         </button>
         <button class="c-btn c-play" aria-label="Воспроизвести или пауза">
-          <svg class="ic-play" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8.2 5.2a1.4 1.4 0 0 1 2.13-1.19l9.7 5.8a1.4 1.4 0 0 1 0 2.4l-9.7 5.8A1.4 1.4 0 0 1 8.2 16.8V5.2z"/></svg>
+          <svg class="ic-play" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M7.5 5.6a1.3 1.3 0 0 1 1.98-1.1l10.2 6.4a1.3 1.3 0 0 1 0 2.2l-10.2 6.4a1.3 1.3 0 0 1-1.98-1.1V5.6z"/></svg>
           <svg class="ic-pause" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="2"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="2"/></svg>
         </button>
         <button class="c-btn c-next" aria-label="Следующий трек">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="17.4" y="5" width="2.6" height="14" rx="1.3"/><path d="M4.5 6.4a1.2 1.2 0 0 1 1.85-1.01L15.1 11a1.2 1.2 0 0 1 0 2.02l-8.75 5.6A1.2 1.2 0 0 1 4.5 17.6V6.4z"/></svg>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="16.9" y="5" width="2.6" height="14" rx="1.3"/><path d="M4.5 6.4a1.2 1.2 0 0 1 1.85-1.01L15.1 11a1.2 1.2 0 0 1 0 2.02l-8.75 5.6A1.2 1.2 0 0 1 4.5 17.6V6.4z"/></svg>
         </button>
       </div>
     </div>
@@ -768,6 +979,16 @@ function buildSlide(t, i, total, counts, mine) {
     reactBtns.push(b);
   });
 
+  const kBtn = document.createElement('button');
+  kBtn.className = 'rail-btn mini k-toggle' + (karaokeEnabled ? ' on' : '');
+  kBtn.hidden = !t.lyrics;
+  kBtn.setAttribute('aria-label', 'Текст караоке');
+  kBtn.setAttribute('aria-pressed', String(karaokeEnabled));
+  kBtn.title = 'Караоке-текст';
+  kBtn.innerHTML = `<span class="rail-circle"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></span>`;
+  kBtn.onclick = toggleKaraoke;
+  rail.appendChild(kBtn);
+
   const shufBtn = document.createElement('button');
   shufBtn.className = 'rail-btn mini';
   shufBtn.setAttribute('aria-label', 'Случайный трек');
@@ -783,6 +1004,8 @@ function buildSlide(t, i, total, counts, mine) {
   rail.appendChild(repBtn);
 
   const artStage = card.querySelector('.art-stage');
+  const kStage = card.querySelector('.karaoke-stage');
+  const kList = card.querySelector('.karaoke-list');
   const tapBadge = card.querySelector('.tap-badge');
   const dblPop = card.querySelector('.dbl-pop');
   let lastTap = 0, tapTimer = null;
@@ -794,7 +1017,7 @@ function buildSlide(t, i, total, counts, mine) {
     setTimeout(() => tapBadge.classList.remove('flash'), 420);
   };
 
-  artStage.addEventListener('click', () => {
+  const handleStageTap = () => {
     const now = Date.now();
     if (now - lastTap < 240) {
       clearTimeout(tapTimer);
@@ -812,6 +1035,12 @@ function buildSlide(t, i, total, counts, mine) {
         flashBadge();
       }, 210);
     }
+  };
+
+  artStage.addEventListener('click', handleStageTap);
+  kStage.addEventListener('click', ev => {
+    if (ev.target && ev.target.closest('.k-line')) return;
+    handleStageTap();
   });
 
   const scrub = card.querySelector('.scrub');
@@ -841,6 +1070,7 @@ function buildSlide(t, i, total, counts, mine) {
     statusText: card.querySelector('.st-lbl'),
     waveCv: card.querySelector('.wave-cv'),
     scrub, tCur, tDur, reactBtns, repBtn,
+    kStage, kList, kBtn, kLoaded: false, kData: null, kEls: null, kLastLine: -2,
     accent: scene.accent, accent2: scene.accent2
   };
 }
@@ -972,15 +1202,22 @@ async function init() {
   $('trackCountGram').textContent = countStr;
 
   const counts = await Store.loadCounts(), mine = Store.mine();
+  const usedEmojis = tracks.map(x => x.emoji).filter(Boolean);
 
   tracks.forEach((t, i) => {
+    if (!t.emoji || !String(t.emoji).trim()) {
+      t.emoji = window.SmartEmoji ? window.SmartEmoji.pick(t.title, t.artist, usedEmojis) : '🎄';
+      usedEmojis.push(t.emoji);
+    }
+
     // 1. Классическая карточка
     const li = document.createElement('li');
     li.className = 'card';
     li.id = 'c' + i;
     const row = document.createElement('button');
     row.className = 'row';
-    row.innerHTML = `<span class="cover">${t.emoji}</span><span class="meta"><div class="title"></div><div class="artist"></div></span><span class="eq"><i></i><i></i><i></i></span>`;
+    row.innerHTML = `<span class="cover"></span><span class="meta"><div class="title"></div><div class="artist"></div></span><span class="eq"><i></i><i></i><i></i></span>`;
+    renderBadgeInto(row.querySelector('.cover'), t);
     row.querySelector('.title').textContent = t.title;
     row.querySelector('.artist').textContent = t.artist;
     row.onclick = () => play(i);
@@ -1001,7 +1238,8 @@ async function init() {
     // 2. Story ring (NewYearGram)
     const sb = document.createElement('button');
     sb.className = 'story' + (i === 0 ? ' current' : '');
-    sb.innerHTML = `<span class="story-ring"><span class="story-avatar">${t.emoji}</span></span><span class="story-label"></span>`;
+    sb.innerHTML = `<span class="story-ring"><span class="story-avatar"></span></span><span class="story-label"></span>`;
+    renderBadgeInto(sb.querySelector('.story-avatar'), t);
     sb.querySelector('.story-label').textContent = t.title.split(/\s+/)[0];
     sb.title = `${t.title} — ${t.artist}`;
     sb.onclick = () => goToTrack(i, true);
@@ -1015,7 +1253,8 @@ async function init() {
     const sli = document.createElement('li');
     const srow = document.createElement('button');
     srow.className = 'sheet-item' + (i === 0 ? ' active' : '');
-    srow.innerHTML = `<span class="si-ico">${t.emoji}</span><span class="si-meta"><div class="si-title"></div><div class="si-artist"></div></span><span class="si-num">${pad2(i + 1)}</span>`;
+    srow.innerHTML = `<span class="si-ico"></span><span class="si-meta"><div class="si-title"></div><div class="si-artist"></div></span><span class="si-num">${pad2(i + 1)}</span>`;
+    renderBadgeInto(srow.querySelector('.si-ico'), t);
     srow.querySelector('.si-title').textContent = t.title;
     srow.querySelector('.si-artist').textContent = t.artist;
     srow.onclick = () => { closeSheet(); goToTrack(i, true); };
@@ -1038,6 +1277,8 @@ async function init() {
         if (hint) hint.remove();
       }
       highlightStory(idx);
+      ensureSlideLyrics(idx);
+      if (idx + 1 < tracks.length) ensureSlideLyrics(idx + 1);
       if (!programmaticScroll && userStarted && isActivePlaying() && idx !== cur) {
         play(idx);
       }
