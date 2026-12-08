@@ -5,6 +5,7 @@
     "artist": "New Version",
     "file": "audio/track1.mp3",
     "emoji": "🎄",
+    "cover": "covers/t1.webp",
     "lyrics": "lyrics/t1.lrc"
   },
   {
@@ -13,6 +14,7 @@
     "artist": "Нина Бродская",
     "file": "audio/track2.mp3",
     "emoji": "❄️",
+    "cover": "covers/t2.webp",
     "lyrics": "lyrics/t2.lrc"
   },
   {
@@ -21,15 +23,17 @@
     "artist": "George Michael",
     "file": "audio/track3.mp3",
     "emoji": "🎁",
+    "cover": "covers/t3.webp",
     "lyrics": "lyrics/t3.lrc"
   },
   {
-    "id": "t4",
+    "id": "t24",
     "title": "Кабы не было зимы",
-    "artist": "Валентина Толкунова",
-    "file": "audio/track4.mp3",
-    "emoji": "🛷",
-    "lyrics": "lyrics/t4.lrc"
+    "artist": "Марина Девятова",
+    "file": "audio/track24.mp3",
+    "emoji": "❄️",
+    "cover": "covers/t24.webp",
+    "lyrics": "lyrics/t24.lrc"
   },
   {
     "id": "t5",
@@ -37,6 +41,7 @@
     "artist": "Mariah Carey",
     "file": "audio/track5.mp3",
     "emoji": "🌟",
+    "cover": "covers/t5.webp",
     "lyrics": "lyrics/t5.lrc"
   },
   {
@@ -44,7 +49,8 @@
     "title": "Новый год",
     "artist": "Малышарики",
     "file": "audio/track6.mp3",
-    "emoji": "✨"
+    "emoji": "✨",
+    "cover": "covers/t6.webp"
   },
   {
     "id": "t7",
@@ -52,6 +58,7 @@
     "artist": "Sia",
     "file": "audio/track7.mp3",
     "emoji": "☃️",
+    "cover": "covers/t7.webp",
     "lyrics": "lyrics/t7.lrc"
   },
   {
@@ -59,22 +66,25 @@
     "title": "Праздник к нам приходит (Coca-Cola cover)",
     "artist": "Клава Кока",
     "file": "audio/track8.mp3",
-    "emoji": "🎅"
+    "emoji": "🎆",
+    "cover": "covers/t8.webp"
   },
   {
-    "id": "t9",
+    "id": "t18",
     "title": "Jingle Bell Rock",
     "artist": "Bobby Helms",
-    "file": "audio/track9.mp3",
-    "emoji": "🔔",
-    "lyrics": "lyrics/t9.lrc"
+    "file": "audio/track18.mp3",
+    "emoji": "🎧",
+    "cover": "covers/t18.webp",
+    "lyrics": "lyrics/t18.lrc"
   },
   {
     "id": "t10",
     "title": "Три Белых Коня",
-    "artist": "Добры Молодцы",
+    "artist": "Лариса Долина",
     "file": "audio/track10.mp3",
     "emoji": "🎉",
+    "cover": "covers/t10.webp",
     "lyrics": "lyrics/t10.lrc"
   },
   {
@@ -83,6 +93,7 @@
     "artist": "Frank Sinatra",
     "file": "audio/track11.mp3",
     "emoji": "🌨️",
+    "cover": "covers/t11.webp",
     "lyrics": "lyrics/t11.lrc"
   },
   {
@@ -91,6 +102,7 @@
     "artist": "Детский хор «Великан»",
     "file": "audio/track12.mp3",
     "emoji": "🎊",
+    "cover": "covers/t12.webp",
     "lyrics": "lyrics/t12.lrc"
   },
   {
@@ -99,6 +111,7 @@
     "artist": "Brenda Lee",
     "file": "audio/track13.mp3",
     "emoji": "🦌",
+    "cover": "covers/t13.webp",
     "lyrics": "lyrics/t13.lrc"
   },
   {
@@ -106,7 +119,9 @@
     "title": "Российский Дед Мороз",
     "artist": "Улыбка",
     "file": "audio/track14.mp3",
-    "emoji": "🧣"
+    "emoji": "🧣",
+    "cover": "covers/t14.webp",
+    "lyrics": "lyrics/t14.lrc"
   },
   {
     "id": "t15",
@@ -114,6 +129,7 @@
     "artist": "Abba",
     "file": "audio/track15.mp3",
     "emoji": "⛸️",
+    "cover": "covers/t15.webp",
     "lyrics": "lyrics/t15.lrc"
   },
   {
@@ -122,6 +138,7 @@
     "artist": "Волшебники двора",
     "file": "audio/track16.mp3",
     "emoji": "🎇",
+    "cover": "covers/t16.webp",
     "lyrics": "lyrics/t16.lrc"
   },
   {
@@ -132,5 +149,75 @@
     "emoji": "🧣",
     "cover": "covers/t17.webp",
     "lyrics": "lyrics/t17.lrc"
+  },
+  {
+    "id": "t19",
+    "title": "Let It Snow, Let It Snow, Let It Snow (Remastered)",
+    "artist": "Dean Martin",
+    "file": "audio/track19.mp3",
+    "emoji": "⛄",
+    "cover": "covers/t19.webp",
+    "lyrics": "lyrics/t19.lrc"
+  },
+  {
+    "id": "t20",
+    "title": "Hedwigs Theme",
+    "artist": "John Williams",
+    "file": "audio/track20.mp3",
+    "emoji": "🎶",
+    "cover": "covers/t20.webp"
+  },
+  {
+    "id": "t21",
+    "title": "Coming Home This Christmas (From A Very Jonas Christmas Movie) (feat. Kenny G)",
+    "artist": "Jonas Brothers & Disney",
+    "file": "audio/track21.mp3",
+    "emoji": "🎀",
+    "cover": "covers/t21.webp",
+    "lyrics": "lyrics/t21.lrc"
+  },
+  {
+    "id": "t22",
+    "title": "Funky Glitter Christmas",
+    "artist": "NMIXX",
+    "file": "audio/track22.mp3",
+    "emoji": "🪩",
+    "cover": "covers/t22.webp",
+    "lyrics": "lyrics/t22.lrc"
+  },
+  {
+    "id": "t23",
+    "title": "Santa s Coming for Us",
+    "artist": "Sia",
+    "file": "audio/track23.mp3",
+    "emoji": "🤶",
+    "cover": "covers/t23.webp",
+    "lyrics": "lyrics/t23.lrc"
+  },
+  {
+    "id": "t25",
+    "title": "Танец Феи Драже [Щелкунчик]",
+    "artist": "Петр Ильич Чайковский",
+    "file": "audio/track25.mp3",
+    "emoji": "🧤",
+    "cover": "covers/t25.webp"
+  },
+  {
+    "id": "t26",
+    "title": "Do You Want to Build a Snowman [Frozen]",
+    "artist": "Christmas Time",
+    "file": "audio/track26.mp3",
+    "emoji": "💝",
+    "cover": "covers/t26.webp",
+    "lyrics": "lyrics/t26.lrc"
+  },
+  {
+    "id": "t27",
+    "title": "Отпусти и забудь [Frozen]",
+    "artist": "Холодное сердце",
+    "file": "audio/track27.mp3",
+    "emoji": "🥂",
+    "cover": "covers/t27.webp",
+    "lyrics": "lyrics/t27.lrc"
   }
 ]
