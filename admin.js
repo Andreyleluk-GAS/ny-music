@@ -207,7 +207,7 @@ async function processCoverImage(file) {
       el.onerror = reject;
       el.src = url;
     });
-    const size = 256;
+    const size = 640;
     const cv = document.createElement('canvas');
     cv.width = size;
     cv.height = size;
@@ -217,7 +217,7 @@ async function processCoverImage(file) {
     const sy = (img.height - side) / 2;
     ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
 
-    let dataUrl = cv.toDataURL('image/webp', 0.86);
+    let dataUrl = cv.toDataURL('image/webp', 0.88);
     let ext = 'webp';
     if (!dataUrl.startsWith('data:image/webp')) {
       dataUrl = cv.toDataURL('image/png');
@@ -913,7 +913,7 @@ $('coverFileInput').onchange = async e => {
   try {
     modalCoverDraft = await processCoverImage(file);
     renderModalCoverPreview();
-    toast('Картинка сжата (256×256) и готова к загрузке ✓');
+    toast('Картинка сжата (640×640) и готова к загрузке ✓');
   } catch (err) {
     toast('Не удалось обработать картинку');
   }

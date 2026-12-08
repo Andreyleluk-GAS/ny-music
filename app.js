@@ -910,6 +910,92 @@ function startWaveLoop() {
   requestAnimationFrame(draw);
 }
 
+/* ===== Извлечение гармоничной палитры из обложки трека ===== */
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  return [h, s * 100, l * 100];
+}
+
+function extractCoverPalette(img) {
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = 24; cv.height = 24;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 24, 24);
+    const data = ctx.getImageData(0, 0, 24, 24).data;
+
+    // 12 секторов цветового круга + нейтральный
+    const buckets = Array.from({ length: 12 }, () => ({ w: 0, hSin: 0, hCos: 0, s: 0, l: 0 }));
+    let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 140) continue;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      sumR += r; sumG += g; sumB += b; cnt++;
+      const [h, s, l] = rgbToHsl(r, g, b);
+      if (l < 7 || l > 94) continue;
+      const bi = Math.floor(((h % 360) + 360) % 360 / 30) % 12;
+      const weight = 0.25 + (s / 100) * 1.9 * (1 - Math.abs(l - 50) / 55);
+      const rad = h * Math.PI / 180;
+      const bk = buckets[bi];
+      bk.w += weight;
+      bk.hSin += Math.sin(rad) * weight;
+      bk.hCos += Math.cos(rad) * weight;
+      bk.s += s * weight;
+      bk.l += l * weight;
+    }
+
+    const sorted = buckets
+      .map((bk, idx) => ({
+        idx, w: bk.w,
+        h: bk.w > 0 ? ((Math.atan2(bk.hSin, bk.hCos) * 180 / Math.PI) + 360) % 360 : 0,
+        s: bk.w > 0 ? bk.s / bk.w : 0
+      }))
+      .filter(x => x.w > 0.5)
+      .sort((a, b) => b.w - a.w);
+
+    let h1, s1, h2, s2;
+    if (sorted.length) {
+      h1 = sorted[0].h;
+      s1 = Math.max(26, Math.min(72, sorted[0].s));
+      const second = sorted.find(x => {
+        const diff = Math.abs(x.h - h1);
+        return Math.min(diff, 360 - diff) >= 28;
+      }) || sorted[1] || sorted[0];
+      h2 = second.h;
+      s2 = Math.max(24, Math.min(68, second.s));
+    } else if (cnt > 0) {
+      const [h, s] = rgbToHsl(sumR / cnt, sumG / cnt, sumB / cnt);
+      h1 = h; s1 = Math.max(22, Math.min(55, s));
+      h2 = (h + 32) % 360; s2 = s1;
+    } else {
+      return null;
+    }
+
+    const topGlow = `hsl(${h1.toFixed(0)} ${Math.min(78, s1 + 8).toFixed(0)}% 28%)`;
+    const midTone = `hsl(${h2.toFixed(0)} ${Math.max(24, s2 * 0.85).toFixed(0)}% 14%)`;
+    const deepTone = `hsl(${((h1 + h2) / 2).toFixed(0)} ${Math.max(20, s1 * 0.65).toFixed(0)}% 7%)`;
+    return {
+      bg: `radial-gradient(120% 72% at 50% 24%, ${topGlow} 0%, ${midTone} 52%, ${deepTone} 100%)`,
+      accent: `hsl(${h1.toFixed(0)} ${Math.max(58, Math.min(90, s1 + 22)).toFixed(0)}% 72%)`,
+      accent2: `hsl(${h2.toFixed(0)} ${Math.max(55, Math.min(88, s2 + 20)).toFixed(0)}% 68%)`,
+      glow: `hsla(${h1.toFixed(0)} ${Math.max(60, Math.min(92, s1 + 20)).toFixed(0)}% 58% / 0.42)`
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
 /* ===== Построение слайда NewYearGram ===== */
 function buildSlide(t, i, total, counts, mine) {
   const scene = window.AudioGramArt.getScene(t, i);
@@ -921,7 +1007,8 @@ function buildSlide(t, i, total, counts, mine) {
   card.className = 'gram-card';
   card.style.background = scene.bg;
   card.innerHTML = `
-    <div class="art-stage">${scene.svg}</div>
+    ${t.cover ? '<div class="cover-ambient" aria-hidden="true"></div>' : ''}
+    <div class="art-stage">${t.cover ? '<div class="art-cover-frame"><img class="art-cover-img" alt=""></div>' : scene.svg}</div>
     <div class="card-scrim"></div>
     <div class="karaoke-stage" hidden><div class="karaoke-list"></div></div>
     <div class="card-top">
@@ -1065,7 +1152,7 @@ function buildSlide(t, i, total, counts, mine) {
   sec.appendChild(card);
   feedEl.appendChild(sec);
 
-  return {
+  const slideObj = {
     el: sec, titleEl, artistEl,
     statusText: card.querySelector('.st-lbl'),
     waveCv: card.querySelector('.wave-cv'),
@@ -1073,6 +1160,32 @@ function buildSlide(t, i, total, counts, mine) {
     kStage, kList, kBtn, kLoaded: false, kData: null, kEls: null, kLastLine: -2,
     accent: scene.accent, accent2: scene.accent2
   };
+
+  if (t.cover) {
+    const ambient = card.querySelector('.cover-ambient');
+    const coverImg = card.querySelector('.art-cover-img');
+    if (ambient) ambient.style.backgroundImage = `url("${t.cover.replace(/"/g, '\\"')}")`;
+    if (coverImg) {
+      coverImg.alt = t.title || '';
+      coverImg.decoding = 'async';
+      coverImg.onload = () => {
+        const pal = extractCoverPalette(coverImg);
+        if (pal) {
+          card.style.background = pal.bg;
+          card.style.setProperty('--cover-glow', pal.glow);
+          slideObj.accent = pal.accent;
+          slideObj.accent2 = pal.accent2;
+        }
+      };
+      coverImg.onerror = () => {
+        if (ambient) ambient.remove();
+        artStage.innerHTML = scene.svg;
+      };
+      coverImg.src = t.cover;
+    }
+  }
+
+  return slideObj;
 }
 
 function openSheet() { sheetBackdrop.hidden = false; sheetEl.hidden = false; }
