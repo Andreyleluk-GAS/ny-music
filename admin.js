@@ -113,9 +113,45 @@ function formatLrcTime(sec) {
   return `[${String(m).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${String(cs).padStart(2, '0')}]`;
 }
 
-function formatDur(sec) {
+function formatFullDur(sec) {
   if (!isFinite(sec) || sec <= 0) return '';
-  return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const totalCs = Math.round(sec * 100);
+  const m = Math.floor(totalCs / 6000);
+  const s = Math.floor((totalCs % 6000) / 100);
+  const cs = totalCs % 100;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function getLrcLastSec(lrcText) {
+  if (!lrcText) return 0;
+  const re = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  let m, max = 0;
+  while ((m = re.exec(lrcText)) !== null) {
+    const t = Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3].padEnd(3, '0')) / 1000 : 0);
+    if (t > max) max = t;
+  }
+  return max;
+}
+
+function probeAudioDuration(src) {
+  return new Promise(resolve => {
+    if (!src) return resolve(0);
+    const a = document.createElement('audio');
+    a.preload = 'metadata';
+    let done = false;
+    const finish = val => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      a.removeAttribute('src');
+      a.load();
+      resolve(isFinite(val) && val > 0 ? val : 0);
+    };
+    const timer = setTimeout(() => finish(0), 8000);
+    a.onloadedmetadata = () => finish(a.duration);
+    a.onerror = () => finish(0);
+    a.src = src;
+  });
 }
 
 /* ===== Встроенный парсер ID3v2 / ID3v1 и имени файла ===== */
@@ -658,8 +694,26 @@ async function handleNewMp3Files(fileList) {
 /* ===== Модальное окно редактирования + тапалка караоке ===== */
 let modalCoverDraft = undefined; // undefined = не меняли, null = удалить, {base64, ext, dataUrl} = новая картинка
 let modalAudioDraft = null;      // { file, ext, objectUrl }
+let modalAudioDurationSec = 0;
 let modalLyricsLoadFailed = false;
 let modalLyricsInitial = '';
+
+async function updateEditorAudioDuration(expectedIdx) {
+  const badge = $('edAudioDur');
+  modalAudioDurationSec = 0;
+  const src = getEditorAudioSrc();
+  if (!src) { badge.hidden = true; return; }
+  badge.hidden = false;
+  badge.textContent = '⏱ определение...';
+  const dur = await probeAudioDuration(src);
+  if (state.editingIdx !== expectedIdx) return;
+  modalAudioDurationSec = dur;
+  if (dur > 0) {
+    badge.textContent = `⏱ ${formatFullDur(dur)}`;
+  } else {
+    badge.hidden = true;
+  }
+}
 
 async function fetchLyricsText(relPath) {
   if (state.connected) {
@@ -691,6 +745,7 @@ async function openEditor(idx) {
   $('edAudioInfo').textContent = state.pendingAudio.has(t.id)
     ? `Выбран новый файл: ${state.pendingAudio.get(t.id).file.name}`
     : `Текущий файл: ${t.file}`;
+  updateEditorAudioDuration(idx);
 
   $('lrcResults').hidden = true;
   $('lrcResults').innerHTML = '';
@@ -933,6 +988,7 @@ $('replaceAudioInput').onchange = e => {
   if (modalAudioDraft && modalAudioDraft.objectUrl) URL.revokeObjectURL(modalAudioDraft.objectUrl);
   modalAudioDraft = { file, ext, objectUrl: URL.createObjectURL(file) };
   $('edAudioInfo').textContent = `Будет заменён на: ${file.name}`;
+  updateEditorAudioDuration(state.editingIdx);
   toast('Новый MP3 выбран ✓');
 };
 
@@ -945,6 +1001,15 @@ $('searchLrcBtn').onclick = async () => {
     box.innerHTML = '<div style="font-size:0.82rem;color:#fda4af">Ничего не найдено. Можно вставить текст вручную и разметить тапалкой ⏱</div>';
     return;
   }
+  if (modalAudioDurationSec > 0) {
+    hits.sort((a, b) => {
+      const sa = Number(Boolean(a.syncedLyrics)), sb = Number(Boolean(b.syncedLyrics));
+      if (sa !== sb) return sb - sa;
+      const da = a.duration ? Math.abs(a.duration - modalAudioDurationSec) : 9999;
+      const db = b.duration ? Math.abs(b.duration - modalAudioDurationSec) : 9999;
+      return da - db;
+    });
+  }
   box.innerHTML = '';
   for (const h of hits) {
     const row = document.createElement('div');
@@ -952,6 +1017,15 @@ $('searchLrcBtn').onclick = async () => {
     const badge = h.syncedLyrics
       ? '<span class="tag ok">✓ С таймкодами</span>'
       : '<span class="tag">Только текст</span>';
+    const durFull = formatFullDur(h.duration) || '—';
+    const lastLrc = getLrcLastSec(h.syncedLyrics);
+    const lrcEndStr = lastLrc > 0 ? ` · LRC до ${formatFullDur(lastLrc)}` : '';
+    let diffTag = '';
+    if (modalAudioDurationSec > 0 && h.duration > 0) {
+      const diff = Math.abs(h.duration - modalAudioDurationSec);
+      if (diff <= 3) diffTag = ` <span class="tag ok">≈ совпадает (±${diff.toFixed(1)}с)</span>`;
+      else diffTag = ` <span class="tag">разн. ${diff.toFixed(1)}с</span>`;
+    }
     row.innerHTML = `
       <div style="min-width:0;flex:1">
         <b></b>
@@ -960,7 +1034,7 @@ $('searchLrcBtn').onclick = async () => {
       <div style="display:flex;align-items:center;gap:6px;flex:none">${badge}<button class="btn sm gold" type="button">Вставить</button></div>
     `;
     row.querySelector('b').textContent = `${h.artistName || ''} — ${h.trackName || ''}`;
-    row.querySelector('small').textContent = `Длительность: ${formatDur(h.duration) || '—'}`;
+    row.querySelector('small').innerHTML = `Длительность: <b>${durFull}</b>${lrcEndStr}${diffTag}`;
     row.querySelector('button').onclick = () => {
       $('edLyrics').value = (h.syncedLyrics || h.plainLyrics || '').trim();
       box.hidden = true;
