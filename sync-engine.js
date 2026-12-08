@@ -454,6 +454,22 @@ function pullAndMergeFromGitHub() {
   };
 }
 
+function gitPushWithRetry(attempts = 4) {
+  let lastErr;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return git(['-c', 'http.sslBackend=openssl', '-c', 'pack.compression=0', '-c', 'http.version=HTTP/1.1', 'push', 'origin', 'main']);
+    } catch (e) {
+      lastErr = e;
+      if (i < attempts) {
+        const until = Date.now() + 3000;
+        while (Date.now() < until) {}
+      }
+    }
+  }
+  throw lastErr;
+}
+
 /**
  * Вариант 2 / штатная публикация: синхронизировать локальные папки (и опционально код) на GitHub.
  * mode: 'safe' (блокирует если есть нескачанные онлайн-изменения) | 'overwrite' (зеркально перезаписывает онлайн локальной версией)
@@ -471,7 +487,8 @@ function pushLocalToGitHub({ mode = 'safe', includeCode = false, commitMessage =
     };
   }
 
-  if (!diff.hasLocalChanges && !diff.hasRemoteChanges && (!includeCode || diff.codeChanges.length === 0)) {
+  const aheadBefore = Number(git(['rev-list', '--count', 'origin/main..HEAD'], true) || '0');
+  if (!diff.hasLocalChanges && !diff.hasRemoteChanges && aheadBefore === 0 && (!includeCode || diff.codeChanges.length === 0)) {
     return { ok: true, noop: true, message: 'Локал и GitHub уже полностью совпадают.' };
   }
 
@@ -517,6 +534,11 @@ function pushLocalToGitHub({ mode = 'safe', includeCode = false, commitMessage =
 
   const staged = git(['diff', '--cached', '--name-status'], true) || '';
   if (!staged) {
+    if (aheadCount > 0) {
+      gitPushWithRetry(4);
+      const commitSha = git(['rev-parse', '--short', 'HEAD'], true) || '';
+      return { ok: true, commitSha, mirrored: true, remainingDiff: '', stagedCount: 0 };
+    }
     return { ok: true, noop: true, message: 'Нет изменений для отправки на GitHub.' };
   }
 
@@ -526,7 +548,7 @@ function pushLocalToGitHub({ mode = 'safe', includeCode = false, commitMessage =
     : `Sync local -> GitHub (${tracks.length} tracks)`);
 
   git(['commit', '-m', msg]);
-  git(['push', 'origin', 'main']);
+  gitPushWithRetry(4);
 
   // Пост-проверка зеркальности
   git(['fetch', 'origin', 'main'], true);
