@@ -4,7 +4,8 @@
     "title": "Little Fir Tree",
     "artist": "New Version",
     "file": "audio/track1.mp3",
-    "emoji": "🎄"
+    "emoji": "🎄",
+    "lyrics": "lyrics/t1.lrc"
   },
   {
     "id": "t2",
