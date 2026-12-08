@@ -335,17 +335,49 @@ async function loadPlaylist(fromGitHub = false) {
     statusEl.className = 'pill warn';
     statusEl.textContent = 'Подключение...';
     try {
-      const fileData = await ghReq(`/contents/tracks.json?ref=${encodeURIComponent(branch)}`);
+      const [fileData, lrcDir, covDir] = await Promise.all([
+        ghReq(`/contents/tracks.json?ref=${encodeURIComponent(branch)}`),
+        ghReq(`/contents/lyrics?ref=${encodeURIComponent(branch)}`).catch(() => []),
+        ghReq(`/contents/covers?ref=${encodeURIComponent(branch)}`).catch(() => [])
+      ]);
       const raw = base64ToUtf8(fileData.content);
       const parsed = JSON.parse(raw);
+
+      // Синхронизируем с фактическими файлами в папках lyrics/ и covers/ на GitHub
+      const lrcSet = new Set(Array.isArray(lrcDir) ? lrcDir.map(f => f.name) : []);
+      const covMap = new Map();
+      if (Array.isArray(covDir)) {
+        for (const f of covDir) {
+          const base = String(f.name || '').replace(/\.[^.]+$/, '');
+          if (base) covMap.set(base, `covers/${f.name}`);
+        }
+      }
+      let autoSynced = 0;
+      for (const t of parsed) {
+        if (!t.lyrics && lrcSet.has(`${t.id}.lrc`)) {
+          t.lyrics = `lyrics/${t.id}.lrc`;
+          autoSynced++;
+        }
+        if (!t.cover && covMap.has(t.id)) {
+          t.cover = covMap.get(t.id);
+          autoSynced++;
+        }
+      }
+
       state.connected = true;
       state.cacheBust = Date.now();
       state.tracks = parsed;
       state.originalTracks = JSON.parse(JSON.stringify(parsed));
       clearPending();
+      if (autoSynced > 0) {
+        state.dirty = true;
+        updatePublishBar();
+      }
       statusEl.className = 'pill ok';
       statusEl.textContent = `✓ Подключено (${parsed.length} треков)`;
-      toast('Плейлист загружен из GitHub ✓');
+      toast(autoSynced > 0
+        ? `Плейлист загружен ✓ Найдено и привязано файлов из папок: ${autoSynced} (нажмите «Опубликовать»)`
+        : 'Плейлист загружен из GitHub ✓');
       renderList();
       return;
     } catch (e) {
