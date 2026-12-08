@@ -41,7 +41,7 @@ function renderBadgeInto(el, t) {
   }
 }
 
-/* ===== Караоке (LRC-парсер и синхронизация 60fps) ===== */
+/* ===== Караоке (LRC-парсер и синхронизация 60fps, с поддержкой пауз/проигрышей) ===== */
 function parseLrc(raw) {
   const lines = [];
   let offsetSec = 0;
@@ -61,18 +61,35 @@ function parseLrc(raw) {
       times.push(min * 60 + sec + frac);
     }
     const text = row.replace(timeRe, '').trim();
-    if (times.length && text) {
-      for (const tm of times) lines.push({ time: Math.max(0, tm + offsetSec), text });
+    if (times.length) {
+      for (const tm of times) lines.push({ time: Math.max(0, tm + offsetSec), text, pause: !text });
     }
   }
-  if (lines.length >= 2) {
-    lines.sort((a, b) => a.time - b.time);
-    return { synced: true, lines };
+  const hasLyrics = lines.some(l => !l.pause);
+  if (hasLyrics && lines.length >= 2) {
+    lines.sort((a, b) => a.time - b.time || (a.pause === b.pause ? 0 : a.pause ? -1 : 1));
+    // Убираем подряд идущие дубли пауз и определяем проигрыши / финальный стоп
+    const cleaned = [];
+    for (const item of lines) {
+      if (item.pause && cleaned.length && cleaned[cleaned.length - 1].pause) continue;
+      cleaned.push(item);
+    }
+    for (let i = 0; i < cleaned.length; i++) {
+      const curItem = cleaned[i];
+      if (!curItem.pause) continue;
+      const nextItem = cleaned[i + 1];
+      if (!nextItem) {
+        curItem.end = true;
+      } else {
+        curItem.instrumental = (nextItem.time - curItem.time) >= 1.5;
+      }
+    }
+    return { synced: true, lines: cleaned };
   }
   const plain = rows
     .map(r => r.replace(timeRe, '').trim())
     .filter(Boolean)
-    .map(text => ({ time: null, text }));
+    .map(text => ({ time: null, text, pause: false }));
   return plain.length ? { synced: false, lines: plain } : null;
 }
 
@@ -135,6 +152,20 @@ async function ensureSlideLyrics(idx) {
   }
   s.kList.innerHTML = '';
   s.kEls = data.lines.map((line, li) => {
+    if (line.pause) {
+      const div = document.createElement('div');
+      div.className = 'k-line k-pause ' + (line.end ? 'k-end' : (line.instrumental ? 'k-interlude' : 'k-gap'));
+      div.dataset.li = li;
+      div.setAttribute('aria-hidden', 'true');
+      if (line.instrumental) {
+        const span = document.createElement('span');
+        span.className = 'k-text';
+        span.textContent = '• • •';
+        div.appendChild(span);
+      }
+      s.kList.appendChild(div);
+      return div;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'k-line';
@@ -177,9 +208,11 @@ function updateKaraokeFrame(idx) {
       else break;
     }
     if (activeLine >= 0) {
-      const start = lines[activeLine].time;
+      const curItem = lines[activeLine];
+      const start = curItem.time;
       const nextStart = activeLine + 1 < lines.length ? lines[activeLine + 1].time : (dur > start ? dur : start + 4.5);
-      const span = Math.max(0.4, Math.min(nextStart - start, 12));
+      const rawSpan = Math.max(0.25, nextStart - start);
+      const span = curItem.pause ? rawSpan : Math.min(rawSpan, 12);
       progress = Math.max(0, Math.min(1, (t - start) / span));
     }
   } else if (dur > 0 && isCurrent) {
@@ -199,7 +232,8 @@ function updateKaraokeFrame(idx) {
       el.classList.toggle('past', activeLine >= 0 && i < activeLine);
       if (i !== activeLine) el.style.removeProperty('--kp');
     }
-    const focusIdx = activeLine >= 0 ? activeLine : 0;
+    let focusIdx = activeLine >= 0 ? activeLine : 0;
+    if (lines[focusIdx] && lines[focusIdx].end && focusIdx > 0) focusIdx--;
     const targetEl = s.kEls[focusIdx];
     if (targetEl && s.kStage.clientHeight) {
       const centerY = s.kStage.clientHeight * 0.5;

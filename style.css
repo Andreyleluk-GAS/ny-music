@@ -833,6 +833,21 @@ h1 {
   background-clip: text;
   color: transparent;
 }
+.k-line.k-pause {
+  cursor: default;
+  pointer-events: none;
+  min-height: 16px;
+  padding: 4px 0;
+  letter-spacing: 0.28em;
+  opacity: 0.24;
+}
+.k-line.k-pause.k-gap { min-height: 12px; padding: 2px 0; opacity: 0; }
+.k-line.k-pause.k-end { min-height: 4px; padding: 0; opacity: 0; }
+.k-line.k-pause.k-interlude.active {
+  opacity: 1;
+  font-size: 1.2rem;
+  transform: scale(1.06);
+}
 .slide.karaoke-on .tap-badge {
   opacity: 0;
   transform: translate(-50%, -50%) scale(0.75);
