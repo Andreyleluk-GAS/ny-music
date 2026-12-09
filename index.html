@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body class="skin-gram">
 <div class="bg-glow" aria-hidden="true">
@@ -190,11 +190,23 @@
   <div class="desktop-hint" aria-hidden="true">↑ ↓ свайп треков · Пробел — пауза</div>
 </div>
 
+<div id="exitModal" class="exit-backdrop" role="dialog" aria-modal="true" aria-labelledby="exitTitle" hidden>
+  <div class="exit-modal">
+    <div class="exit-ico" aria-hidden="true">🎄</div>
+    <h2 id="exitTitle" class="exit-title">Выключить Новый Год?</h2>
+    <p class="exit-sub">Волшебство ещё продолжается ✨</p>
+    <div class="exit-actions">
+      <button type="button" id="exitYesBtn" class="exit-btn exit-btn-yes">✕ Да</button>
+      <button type="button" id="exitNoBtn" class="exit-btn exit-btn-no">🎄 Нет</button>
+    </div>
+  </div>
+</div>
+
 <div id="navToast" class="nav-toast" role="status" aria-live="polite" hidden></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="config.js"></script>
 <script src="emoji.js?v=1"></script>
 <script src="art.js?v=6"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

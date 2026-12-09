@@ -1127,6 +1127,98 @@ h1 {
 .nav-toast[hidden] { display: none; }
 @keyframes toastFade { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
+/* Стилизованное модальное окно подтверждения выхода («Выключить Новый Год?») */
+.exit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 10, 16, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: exitBgIn 0.2s ease;
+}
+.exit-backdrop[hidden] { display: none; }
+@keyframes exitBgIn { from { opacity: 0; } to { opacity: 1; } }
+
+.exit-modal {
+  position: relative;
+  width: min(86vw, 312px);
+  padding: 22px 20px 18px;
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(170deg, rgba(18, 38, 48, 0.96) 0%, rgba(10, 20, 30, 0.98) 100%);
+  border: 1px solid rgba(247, 207, 118, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 194, 0.25),
+    0 22px 56px rgba(0, 0, 0, 0.68),
+    0 0 42px rgba(247, 207, 118, 0.14);
+  animation: exitPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes exitPop {
+  from { opacity: 0; transform: scale(0.9) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.exit-ico {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 10px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 1.9rem;
+  background: linear-gradient(145deg, rgba(247, 207, 118, 0.22), rgba(232, 72, 99, 0.16));
+  border: 1px solid rgba(247, 207, 118, 0.42);
+  box-shadow: 0 0 22px rgba(247, 207, 118, 0.22);
+}
+.exit-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.exit-sub {
+  margin: 5px 0 16px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.exit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.exit-btn {
+  height: 44px;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.2s ease, background 0.2s ease;
+}
+.exit-btn:active { transform: scale(0.95); }
+.exit-btn-yes {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #dbe8f0;
+}
+.exit-btn-yes:hover { background: rgba(255, 77, 109, 0.2); border-color: rgba(255, 92, 119, 0.45); color: #ffd4dc; }
+.exit-btn-no {
+  color: #161108;
+  border: 1px solid rgba(255, 246, 214, 0.85);
+  background: linear-gradient(145deg, #fff3c8 0%, #f7cf76 55%, #d69328 100%);
+  box-shadow: 0 6px 20px rgba(214, 147, 40, 0.38);
+}
+.exit-btn-no:hover { filter: brightness(1.06); }
+
 @media (max-height: 700px) {
   .stories { padding: 2px 14px 7px; }
   .story-ring { width: 46px; height: 46px; }

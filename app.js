@@ -20,13 +20,13 @@ let programmaticScroll = false, scrollLockTimer = null;
 let karaokeEnabled = localStorage.getItem('ny_karaoke') !== '0';
 const lyricsCache = new Map();
 
-/* ===== Навигация для аппаратной кнопки «Назад» (Android / Chromium-совместимый History API) ===== */
+/* ===== Навигация для аппаратной кнопки «Назад» (Android) + окно «Выключить Новый Год?» ===== */
 const Nav = {
   history: [],
   navigatingBack: false,
-  exitArmedUntil: 0,
+  rootActivated: false,
+  exiting: false,
   toastTimer: null,
-  rootArmed: false,
   showToast(msg, ms = 2500) {
     const el = $('navToast');
     if (!el) return;
@@ -35,19 +35,19 @@ const Nav = {
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { el.hidden = true; }, ms);
   },
-  // Вызывается во время реального жеста пользователя (не пропускается Chrome History Intervention)
-  armRoot() {
-    if (this.rootArmed) return;
+  // Ставит нескипаемый корневой барьер во время реального жеста пользователя (Chromium-совместимо)
+  armRoot(force = false) {
+    if (this.exiting) return;
+    if (this.rootActivated && !force) return;
     try {
-      window.history.pushState({ nyRole: 'root' }, '', location.href);
-      this.rootArmed = true;
+      window.history.pushState({ nyRole: 'root', activated: true }, '', location.href);
+      this.rootActivated = true;
     } catch (_) {}
   },
   pushAction(role) {
-    this.exitArmedUntil = 0;
-    this.armRoot();
+    this.armRoot(false);
     try {
-      window.history.pushState({ nyRole: role }, '', location.href);
+      window.history.pushState({ nyRole: role, activated: true }, '', location.href);
     } catch (_) {}
   },
   recordTrack(fromIdx, toIdx) {
@@ -59,31 +59,86 @@ const Nav = {
     }
     this.pushAction('track');
   },
+  isExitOpen() {
+    const m = $('exitModal');
+    return Boolean(m && !m.hidden);
+  },
+  openExitModal() {
+    const m = $('exitModal');
+    if (!m) return;
+    m.hidden = false;
+  },
+  closeExitModal(rearm = true) {
+    const m = $('exitModal');
+    if (m) m.hidden = true;
+    if (rearm) this.armRoot(true);
+  },
+  confirmExit() {
+    this.exiting = true;
+    this.closeExitModal(false);
+    try { pauseAll(); } catch (_) {}
+    try {
+      const st = window.history.state || {};
+      if (st.nyRole && st.nyRole !== 'base') {
+        window.history.go(-2);
+      } else {
+        window.history.back();
+      }
+    } catch (_) {}
+    setTimeout(() => {
+      try { window.close(); } catch (_) {}
+    }, 150);
+  },
   init() {
+    // 1. Ставим базовую и раннюю защитную запись сразу при загрузке
+    // (срабатывает сразу в Telegram WebView, Яндекс, Samsung, Firefox)
     try {
       window.history.replaceState({ nyRole: 'base' }, '', location.href);
+      window.history.pushState({ nyRole: 'root', activated: false }, '', location.href);
     } catch (_) {}
 
-    // На первый реальный жест пользователя ставим нескипаемый корневой барьер для защиты выхода
-    const onGesture = () => { this.armRoot(); };
+    // 2. При первом реальном жесте пользователя ставим нескипаемый барьер для Chrome Android
+    const onGesture = ev => {
+      if (ev && ev.target && ev.target.closest && ev.target.closest('#exitModal')) return;
+      this.armRoot(false);
+    };
+    window.addEventListener('touchstart', onGesture, { passive: true, capture: true });
     window.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
     window.addEventListener('click', onGesture, { passive: true, capture: true });
     window.addEventListener('keydown', onGesture, { passive: true, capture: true });
 
+    // Кнопки модального окна «Выключить Новый Год?»
+    const exitModal = $('exitModal');
+    const yesBtn = $('exitYesBtn');
+    const noBtn = $('exitNoBtn');
+    if (noBtn) noBtn.onclick = () => this.closeExitModal(true);
+    if (yesBtn) yesBtn.onclick = () => this.confirmExit();
+    if (exitModal) {
+      exitModal.addEventListener('click', ev => {
+        if (ev.target === exitModal) this.closeExitModal(true);
+      });
+    }
+
     window.addEventListener('popstate', ev => {
+      if (this.exiting) return;
       const st = ev.state || {};
+
+      // Если окно «Выключить Новый Год?» уже открыто — повторное «Назад» подтверждает выход
+      if (this.isExitOpen()) {
+        this.confirmExit();
+        return;
+      }
+
       // 1. Закрываем выдвижную шторку плейлиста
       if (sheetEl && !sheetEl.hidden) {
         closeSheet();
-        this.exitArmedUntil = 0;
-        if (st.nyRole === 'base') this.rootArmed = false;
+        if (st.nyRole === 'base') this.rootActivated = false;
         return;
       }
       // 2. Возвращаемся из классического скина в главный NewYearGram
       if (currentSkin === 'classic' && tracks.length > 0) {
         setSkin('gram', true);
-        this.exitArmedUntil = 0;
-        if (st.nyRole === 'base') this.rootArmed = false;
+        if (st.nyRole === 'base') this.rootActivated = false;
         return;
       }
       // 3. Возвращаемся к предыдущему треку в истории переходов
@@ -98,24 +153,13 @@ const Nav = {
           } finally {
             setTimeout(() => { this.navigatingBack = false; }, 600);
           }
-          this.exitArmedUntil = 0;
-          if (st.nyRole === 'base') this.rootArmed = false;
+          if (st.nyRole === 'base') this.rootActivated = false;
           return;
         }
       }
-      // 4. Защита от случайного выхода на корневом экране (двойное нажатие в течение 2.5 сек)
-      if (st.nyRole === 'base') {
-        this.rootArmed = false;
-        const now = Date.now();
-        if (now < this.exitArmedUntil) {
-          this.exitArmedUntil = 0;
-          const el = $('navToast');
-          if (el) el.hidden = true;
-          return;
-        }
-        this.exitArmedUntil = now + 2500;
-        this.showToast('Нажмите «Назад» ещё раз для выхода', 2500);
-      }
+      // 4. На первой позиции / корневом экране — показываем «Выключить Новый Год?»
+      this.rootActivated = false;
+      this.openExitModal();
     });
   }
 };
@@ -1638,6 +1682,7 @@ async function init() {
 
   // Клавиатура на ПК
   document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && Nav.isExitOpen()) { Nav.closeExitModal(true); return; }
     if (ev.key === 'Escape' && !sheetEl.hidden) { closeSheet(); return; }
     if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'BUTTON')) return;
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') { ev.preventDefault(); nextTrack(); }
