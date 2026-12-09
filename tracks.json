@@ -18,8 +18,7 @@
     "file": "audio/track2.mp3",
     "emoji": "❄️",
     "classes": [
-      1,
-      2
+      1
     ],
     "cover": "covers/t2.webp",
     "lyrics": "lyrics/t2.lrc"
@@ -31,7 +30,8 @@
     "file": "audio/track3.mp3",
     "emoji": "🎁",
     "classes": [
-      1
+      1,
+      2
     ],
     "cover": "covers/t3.webp",
     "lyrics": "lyrics/t3.lrc"
@@ -56,7 +56,8 @@
     "file": "audio/track5.mp3",
     "emoji": "🌟",
     "classes": [
-      1
+      1,
+      2
     ],
     "cover": "covers/t5.webp",
     "lyrics": "lyrics/t5.lrc"
@@ -127,7 +128,8 @@
     "file": "audio/track11.mp3",
     "emoji": "🌨️",
     "classes": [
-      1
+      1,
+      2
     ],
     "cover": "covers/t11.webp",
     "lyrics": "lyrics/t11.lrc"
@@ -151,7 +153,8 @@
     "file": "audio/track13.mp3",
     "emoji": "🦌",
     "classes": [
-      1
+      1,
+      2
     ],
     "cover": "covers/t13.webp",
     "lyrics": "lyrics/t13.lrc"
@@ -175,7 +178,8 @@
     "file": "audio/track15.mp3",
     "emoji": "⛸️",
     "classes": [
-      1
+      1,
+      2
     ],
     "cover": "covers/t15.webp",
     "lyrics": "lyrics/t15.lrc"
