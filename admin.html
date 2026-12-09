@@ -24,6 +24,7 @@
   --muted: rgba(205, 224, 238, 0.72);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 html, body {
   margin: 0; padding: 0; min-height: 100%;
   color: var(--text);
@@ -261,6 +262,41 @@ details.help a { color: #7ce8ff; }
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 .toast[hidden] { display: none; }
+
+/* Раздел скинов по умолчанию */
+.skins-rows { display: flex; flex-direction: column; gap: 8px; }
+.skin-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 12px; border-radius: 14px;
+  background: var(--panel-2); border: 1px solid var(--border);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.skin-row.dirty { border-color: var(--border-gold); background: rgba(34, 52, 46, 0.72); }
+.skin-entry { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.skin-entry-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.skin-name { font-size: 0.92rem; font-weight: 800; color: #fff; }
+.skin-name.c1 { color: #86efac; }
+.skin-name.c2 { color: #93c5fd; }
+.skin-url {
+  font-size: 0.74rem; color: #7ce8ff; text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  opacity: 0.82;
+}
+.skin-url:hover { opacity: 1; text-decoration: underline; }
+.skin-select {
+  flex: none; min-width: 210px;
+  border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(6, 16, 24, 0.88); color: #fff;
+  padding: 8px 11px; font-family: inherit; font-size: 0.84rem; font-weight: 700;
+  outline: none; cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.skin-select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(247, 207, 118, 0.16); }
+.skin-select option { background: #0a1822; color: #fff; }
+@media (max-width: 560px) {
+  .skin-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .skin-select { width: 100%; min-width: 0; }
+}
 </style>
 </head>
 <body>
@@ -276,6 +312,63 @@ details.help a { color: #7ce8ff; }
       <a class="nav-link c2" href="middle.html" target="_blank">🎵 Middle</a>
     </div>
   </header>
+
+  <!-- 0. Скины по умолчанию для 3 точек входа -->
+  <section class="box" id="skinsBox">
+    <div class="box-head">
+      <h2>🎨 Скины по умолчанию</h2>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+        <span id="skinsStatus" class="pill">skins.json</span>
+        <button class="btn sm gold" type="button" id="saveSkinsBtn" hidden>💾 Сохранить скины</button>
+      </div>
+    </div>
+    <div class="skins-rows">
+      <div class="skin-row" id="skinRowAll">
+        <div class="skin-entry">
+          <div class="skin-entry-top">
+            <span class="skin-name">All</span>
+            <span class="tag">Все треки</span>
+          </div>
+          <a class="skin-url" href="https://andreyleluk-gas.github.io/ny-music/" target="_blank" rel="noopener">https://andreyleluk-gas.github.io/ny-music/</a>
+        </div>
+        <select class="skin-select" id="skinAll" aria-label="Скин по умолчанию для All">
+          <option value="classic">🎄 Новогодний вайб</option>
+          <option value="gram">✨ NewYearGram</option>
+          <option value="tape">📼 Ретро-кассетник</option>
+        </select>
+      </div>
+
+      <div class="skin-row" id="skinRowElementary">
+        <div class="skin-entry">
+          <div class="skin-entry-top">
+            <span class="skin-name c1">Elementary</span>
+            <span class="tag c1">Класс 1</span>
+          </div>
+          <a class="skin-url" href="https://andreyleluk-gas.github.io/ny-music/elementary.html" target="_blank" rel="noopener">https://andreyleluk-gas.github.io/ny-music/elementary.html</a>
+        </div>
+        <select class="skin-select" id="skinElementary" aria-label="Скин по умолчанию для Elementary">
+          <option value="classic">🎄 Новогодний вайб</option>
+          <option value="gram">✨ NewYearGram</option>
+          <option value="tape">📼 Ретро-кассетник</option>
+        </select>
+      </div>
+
+      <div class="skin-row" id="skinRowMiddle">
+        <div class="skin-entry">
+          <div class="skin-entry-top">
+            <span class="skin-name c2">Middle</span>
+            <span class="tag c2">Класс 2</span>
+          </div>
+          <a class="skin-url" href="https://andreyleluk-gas.github.io/ny-music/middle.html" target="_blank" rel="noopener">https://andreyleluk-gas.github.io/ny-music/middle.html</a>
+        </div>
+        <select class="skin-select" id="skinMiddle" aria-label="Скин по умолчанию для Middle">
+          <option value="classic">🎄 Новогодний вайб</option>
+          <option value="gram">✨ NewYearGram</option>
+          <option value="tape">📼 Ретро-кассетник</option>
+        </select>
+      </div>
+    </div>
+  </section>
 
   <!-- 1A. Локальный режим (автоматически на http://localhost:8085) -->
   <section class="box" id="localBox" hidden>
@@ -480,6 +573,6 @@ details.help a { color: #7ce8ff; }
 <div class="toast" id="toast" hidden></div>
 
 <script src="emoji.js?v=1"></script>
-<script src="admin.js?v=9"></script>
+<script src="admin.js?v=10"></script>
 </body>
 </html>

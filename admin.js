@@ -3,11 +3,16 @@
 
 const $ = id => document.getElementById(id);
 
+const DEFAULT_SKINS = { all: 'gram', elementary: 'classic', middle: 'gram' };
+const VALID_SKINS = new Set(['classic', 'gram', 'tape']);
+
 const state = {
   localMode: false,      // true на http://localhost:8085 с local-server.js
   connected: false,      // true в онлайн-режиме (GitHub API)
   tracks: [],            // текущий рабочий массив треков
   originalTracks: [],    // снимок после загрузки
+  skins: { ...DEFAULT_SKINS },
+  originalSkins: { ...DEFAULT_SKINS },
   classFilter: 'all',    // 'all' | 1 (Elementary) | 2 (Middle)
   nextIdMin: 1,          // минимально допустимый номер следующего стабильного ID
   unregisteredAudio: [], // файлы в локальной audio/, которых нет в tracks.json
@@ -370,12 +375,53 @@ function renderUnregisteredBanner() {
   };
 }
 
+function normalizeSkins(raw) {
+  const out = { ...DEFAULT_SKINS };
+  if (raw && typeof raw === 'object') {
+    for (const k of ['all', 'elementary', 'middle']) {
+      if (VALID_SKINS.has(raw[k])) out[k] = raw[k];
+    }
+  }
+  return out;
+}
+
+function isSkinsDirty() {
+  return ['all', 'elementary', 'middle'].some(k => state.skins[k] !== state.originalSkins[k]);
+}
+
+function renderSkinsBox() {
+  const map = [
+    ['all', 'skinAll', 'skinRowAll'],
+    ['elementary', 'skinElementary', 'skinRowElementary'],
+    ['middle', 'skinMiddle', 'skinRowMiddle']
+  ];
+  for (const [k, selId, rowId] of map) {
+    const sel = $(selId);
+    const row = $(rowId);
+    if (sel) sel.value = state.skins[k] || DEFAULT_SKINS[k];
+    if (row) row.classList.toggle('dirty', state.skins[k] !== state.originalSkins[k]);
+  }
+  const dirty = isSkinsDirty();
+  const statusEl = $('skinsStatus');
+  const saveBtn = $('saveSkinsBtn');
+  if (statusEl) {
+    statusEl.className = dirty ? 'pill warn' : 'pill ok';
+    statusEl.textContent = dirty ? 'Есть несохранённые изменения' : '✓ Сохранено';
+  }
+  if (saveBtn) {
+    saveBtn.hidden = !dirty;
+    saveBtn.textContent = state.localMode ? '💾 Сохранить скины' : '🚀 Опубликовать скины';
+  }
+}
+
 function applyLocalState(data) {
   state.localMode = true;
   state.connected = false;
   state.cacheBust = Date.now();
   state.tracks = data.tracks || [];
   state.originalTracks = JSON.parse(JSON.stringify(state.tracks));
+  state.skins = normalizeSkins(data.skins);
+  state.originalSkins = { ...state.skins };
   state.unregisteredAudio = data.unregisteredAudio || [];
   updateNextIdHint(data.nextId);
   clearPending();
@@ -386,6 +432,7 @@ function applyLocalState(data) {
   $('localStatus').className = 'pill ok';
   $('localStatus').textContent = `🏠 Локальные папки (${state.tracks.length} треков)`;
   renderUnregisteredBanner();
+  renderSkinsBox();
   renderList();
 }
 
@@ -442,6 +489,7 @@ async function saveLocalToDisk() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         tracks: state.tracks,
+        skins: state.skins,
         audioUploads,
         coverUploads,
         lyricsUploads,
@@ -454,11 +502,17 @@ async function saveLocalToDisk() {
     state.cacheBust = Date.now();
     state.tracks = data.tracks;
     state.originalTracks = JSON.parse(JSON.stringify(data.tracks));
+    if (data.skins) {
+      state.skins = normalizeSkins(data.skins);
+      state.originalSkins = { ...state.skins };
+      try { localStorage.setItem('ny_skins_cache', JSON.stringify(state.skins)); } catch (_) {}
+    }
     updateNextIdHint(data.nextId);
     clearPending();
     $('localStatus').textContent = `🏠 Локальные папки (${state.tracks.length} треков)`;
+    renderSkinsBox();
     renderList();
-    toast('💾 Сохранено на диск! Можно сразу тестировать на localhost:8085', 4500);
+    toast('💾 Сохранено на диск! Изменения сразу активны локально.', 4500);
     return true;
   } catch (e) {
     console.error(e);
@@ -650,13 +704,18 @@ async function loadPlaylist(fromGitHub = false) {
     statusEl.className = 'pill warn';
     statusEl.textContent = 'Подключение...';
     try {
-      const [fileData, lrcDir, covDir] = await Promise.all([
+      const [fileData, skinsFileData, lrcDir, covDir] = await Promise.all([
         ghReq(`/contents/tracks.json?ref=${encodeURIComponent(branch)}`),
+        ghReq(`/contents/skins.json?ref=${encodeURIComponent(branch)}`).catch(() => null),
         ghReq(`/contents/lyrics?ref=${encodeURIComponent(branch)}`).catch(() => []),
         ghReq(`/contents/covers?ref=${encodeURIComponent(branch)}`).catch(() => [])
       ]);
       const raw = base64ToUtf8(fileData.content);
       const parsed = JSON.parse(raw);
+      let loadedSkins = { ...DEFAULT_SKINS };
+      if (skinsFileData && skinsFileData.content) {
+        try { loadedSkins = normalizeSkins(JSON.parse(base64ToUtf8(skinsFileData.content))); } catch (_) {}
+      }
 
       // Синхронизируем с фактическими файлами в папках lyrics/ и covers/ на GitHub
       const lrcSet = new Set(Array.isArray(lrcDir) ? lrcDir.map(f => f.name) : []);
@@ -683,6 +742,8 @@ async function loadPlaylist(fromGitHub = false) {
       state.cacheBust = Date.now();
       state.tracks = parsed;
       state.originalTracks = JSON.parse(JSON.stringify(parsed));
+      state.skins = { ...loadedSkins };
+      state.originalSkins = { ...loadedSkins };
       clearPending();
       if (autoSynced > 0) {
         state.dirty = true;
@@ -693,6 +754,7 @@ async function loadPlaylist(fromGitHub = false) {
       toast(autoSynced > 0
         ? `Плейлист загружен ✓ Найдено и привязано файлов из папок: ${autoSynced} (нажмите «Опубликовать»)`
         : 'Плейлист загружен из GitHub ✓');
+      renderSkinsBox();
       renderList();
       return;
     } catch (e) {
@@ -710,13 +772,22 @@ async function loadPlaylist(fromGitHub = false) {
     return;
   }
   try {
-    const r = await fetch('tracks.json?t=' + Date.now());
+    const [r, sr] = await Promise.all([
+      fetch('tracks.json?t=' + Date.now()),
+      fetch('skins.json?t=' + Date.now()).catch(() => null)
+    ]);
+    if (sr && sr.ok) {
+      const sk = normalizeSkins(await sr.json().catch(() => null));
+      state.skins = { ...sk };
+      state.originalSkins = { ...sk };
+    }
     if (r.ok) {
       const parsed = await r.json();
       state.tracks = parsed;
       state.originalTracks = JSON.parse(JSON.stringify(parsed));
       statusEl.className = 'pill warn';
       statusEl.textContent = 'Локальный просмотр (введите токен для публикации)';
+      renderSkinsBox();
       renderList();
     }
   } catch (_) {}
@@ -745,6 +816,7 @@ function updatePublishBar() {
   if (!state.dirty) { bar.hidden = true; return; }
   bar.hidden = false;
   const parts = [];
+  if (isSkinsDirty()) parts.push('скины по умолчанию');
   if (state.pendingAudio.size) parts.push(`аудио: ${state.pendingAudio.size}`);
   if (state.pendingCovers.size) parts.push(`обложек: ${state.pendingCovers.size}`);
   if (state.pendingLyrics.size) parts.push(`текстов: ${state.pendingLyrics.size}`);
@@ -852,6 +924,15 @@ async function publishToGitHub() {
     });
     treeEntries.push({ path: 'tracks.json', mode: '100644', type: 'blob', sha: jsonBlob.sha });
 
+    // 6. Обновлённый skins.json (скины по умолчанию для All / Elementary / Middle)
+    const cleanSkins = normalizeSkins(state.skins);
+    const skinsBlob = await ghReq('/git/blobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: utf8ToBase64(JSON.stringify(cleanSkins, null, 2) + '\n'), encoding: 'base64' })
+    });
+    treeEntries.push({ path: 'skins.json', mode: '100644', type: 'blob', sha: skinsBlob.sha });
+
     const newTree = await ghReq('/git/trees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -881,7 +962,11 @@ async function publishToGitHub() {
     state.cacheBust = Date.now();
     state.tracks = cleanTracks;
     state.originalTracks = JSON.parse(JSON.stringify(cleanTracks));
+    state.skins = { ...cleanSkins };
+    state.originalSkins = { ...cleanSkins };
+    try { localStorage.setItem('ny_skins_cache', JSON.stringify(cleanSkins)); } catch (_) {}
     clearPending();
+    renderSkinsBox();
     renderList();
     $('connStatus').className = 'pill ok';
     $('connStatus').textContent = `✓ Опубликовано (${cleanTracks.length} треков)`;
@@ -1381,10 +1466,29 @@ dz.ondragleave = () => dz.classList.remove('over');
 dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); handleNewMp3Files(e.dataTransfer.files); };
 
 $('publishBtn').onclick = () => (state.localMode ? saveLocalToDisk() : publishToGitHub());
+if ($('saveSkinsBtn')) $('saveSkinsBtn').onclick = () => (state.localMode ? saveLocalToDisk() : publishToGitHub());
+[
+  ['all', 'skinAll'],
+  ['elementary', 'skinElementary'],
+  ['middle', 'skinMiddle']
+].forEach(([key, id]) => {
+  const sel = $(id);
+  if (!sel) return;
+  sel.onchange = () => {
+    if (!VALID_SKINS.has(sel.value)) return;
+    state.skins[key] = sel.value;
+    renderSkinsBox();
+    const hasTrackChanges = state.pendingAudio.size > 0 || state.pendingCovers.size > 0 || state.pendingLyrics.size > 0 || state.deletedPaths.size > 0 || JSON.stringify(state.tracks) !== JSON.stringify(state.originalTracks);
+    state.dirty = isSkinsDirty() || hasTrackChanges;
+    updatePublishBar();
+  };
+});
 $('discardBtn').onclick = () => {
   if (!confirm('Отменить все неопубликованные изменения?')) return;
   state.tracks = JSON.parse(JSON.stringify(state.originalTracks));
+  state.skins = { ...state.originalSkins };
   clearPending();
+  renderSkinsBox();
   renderList();
   toast('Изменения отменены');
 };

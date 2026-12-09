@@ -15,10 +15,13 @@ const { execFileSync } = require('child_process');
 
 const ROOT = __dirname;
 const TRACKS_PATH = path.join(ROOT, 'tracks.json');
+const SKINS_PATH = path.join(ROOT, 'skins.json');
 const AUDIO_DIR = path.join(ROOT, 'audio');
 const COVERS_DIR = path.join(ROOT, 'covers');
 const LYRICS_DIR = path.join(ROOT, 'lyrics');
 const CONTENT_DIRS = ['audio', 'covers', 'lyrics'];
+const DEFAULT_SKINS = { all: 'gram', elementary: 'classic', middle: 'gram' };
+const VALID_SKINS = new Set(['classic', 'gram', 'tape']);
 const AUDIO_EXT_RE = /\.(mp3|m4a|ogg|wav|aac|flac)$/i;
 const COVER_EXT_RE = /\.(webp|png|jpe?g|gif|svg)$/i;
 
@@ -90,6 +93,31 @@ function writeLocalTracks(tracks) {
   return clean;
 }
 
+function normalizeSkins(raw) {
+  const out = { ...DEFAULT_SKINS };
+  if (raw && typeof raw === 'object') {
+    for (const key of ['all', 'elementary', 'middle']) {
+      if (VALID_SKINS.has(raw[key])) out[key] = raw[key];
+    }
+  }
+  return out;
+}
+
+function readLocalSkins() {
+  if (!fs.existsSync(SKINS_PATH)) return { ...DEFAULT_SKINS };
+  try {
+    return normalizeSkins(JSON.parse(fs.readFileSync(SKINS_PATH, 'utf8')));
+  } catch (_) {
+    return { ...DEFAULT_SKINS };
+  }
+}
+
+function writeLocalSkins(skins) {
+  const clean = normalizeSkins(skins);
+  fs.writeFileSync(SKINS_PATH, JSON.stringify(clean, null, 2) + '\n', 'utf8');
+  return clean;
+}
+
 function readRemoteTracks(ref = 'origin/main') {
   const raw = git(['show', `${ref}:tracks.json`], true);
   if (!raw) return null;
@@ -101,6 +129,9 @@ function listLocalContentFiles() {
   const map = new Map();
   if (fs.existsSync(TRACKS_PATH)) {
     map.set('tracks.json', { hash: gitBlobHashFile(TRACKS_PATH), size: fs.statSync(TRACKS_PATH).size });
+  }
+  if (fs.existsSync(SKINS_PATH)) {
+    map.set('skins.json', { hash: gitBlobHashFile(SKINS_PATH), size: fs.statSync(SKINS_PATH).size });
   }
   for (const dir of CONTENT_DIRS) {
     const absDir = path.join(ROOT, dir);
@@ -118,7 +149,7 @@ function listLocalContentFiles() {
 function listTreeFiles(ref) {
   const map = new Map();
   if (!ref) return map;
-  const out = git(['ls-tree', '-r', '-l', ref, '--', 'tracks.json', 'audio', 'covers', 'lyrics'], true);
+  const out = git(['ls-tree', '-r', '-l', ref, '--', 'tracks.json', 'skins.json', 'audio', 'covers', 'lyrics'], true);
   if (!out) return map;
   for (const line of out.split(/\r?\n/)) {
     // format: <mode> <type> <sha> <size>\t<path>
@@ -132,7 +163,7 @@ function listTreeFiles(ref) {
 
 function isContentPath(p) {
   const norm = String(p || '').replace(/\\/g, '/');
-  return norm === 'tracks.json' || norm.startsWith('audio/') || norm.startsWith('covers/') || norm.startsWith('lyrics/');
+  return norm === 'tracks.json' || norm === 'skins.json' || norm.startsWith('audio/') || norm.startsWith('covers/') || norm.startsWith('lyrics/');
 }
 
 function getLocalCodeChanges() {
@@ -254,6 +285,7 @@ function scanLocalState(autoSave = false) {
 
   return {
     tracks,
+    skins: readLocalSkins(),
     nextId: getNextStableId(),
     linked,
     changed,
@@ -530,6 +562,7 @@ function pushLocalToGitHub({ mode = 'safe', includeCode = false, commitMessage =
 
   // Индексируем контент (включая удаления!)
   const contentTargets = ['tracks.json'];
+  if (fs.existsSync(SKINS_PATH)) contentTargets.push('skins.json');
   for (const d of CONTENT_DIRS) {
     if (fs.existsSync(path.join(ROOT, d))) contentTargets.push(d);
   }
@@ -561,7 +594,7 @@ function pushLocalToGitHub({ mode = 'safe', includeCode = false, commitMessage =
 
   // Пост-проверка зеркальности
   git(['fetch', 'origin', 'main'], true);
-  const remainDiff = git(['diff', '--name-status', 'origin/main', '--', 'tracks.json', 'audio', 'covers', 'lyrics'], true) || '';
+  const remainDiff = git(['diff', '--name-status', 'origin/main', '--', 'tracks.json', 'skins.json', 'audio', 'covers', 'lyrics'], true) || '';
   const commitSha = git(['rev-parse', '--short', 'HEAD'], true) || '';
 
   return {
@@ -576,11 +609,14 @@ function pushLocalToGitHub({ mode = 'safe', includeCode = false, commitMessage =
 module.exports = {
   ROOT,
   TRACKS_PATH,
+  SKINS_PATH,
   AUDIO_DIR,
   COVERS_DIR,
   LYRICS_DIR,
   readLocalTracks,
   writeLocalTracks,
+  readLocalSkins,
+  writeLocalSkins,
   getNextStableId,
   scanLocalState,
   computeSyncDiff,

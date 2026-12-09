@@ -14,6 +14,8 @@ const {
   ROOT,
   readLocalTracks,
   writeLocalTracks,
+  readLocalSkins,
+  writeLocalSkins,
   getNextStableId,
   scanLocalState,
   computeSyncDiff,
@@ -164,13 +166,22 @@ async function handleApi(req, res, pathname) {
       } catch (_) {}
     }
 
-    // 5. Сохранение tracks.json
+    // 5. Сохранение tracks.json (и skins.json если передан)
     const saved = writeLocalTracks(tracks);
+    const savedSkins = body.skins ? writeLocalSkins(body.skins) : readLocalSkins();
     return sendJson(res, 200, {
       ok: true,
       tracks: saved,
+      skins: savedSkins,
       nextId: getNextStableId()
     });
+  }
+
+  // POST /api/local/skins/save — быстрое сохранение скинов по умолчанию
+  if (req.method === 'POST' && pathname === '/api/local/skins/save') {
+    const body = await readJsonBody(req);
+    const savedSkins = writeLocalSkins(body.skins || body);
+    return sendJson(res, 200, { ok: true, skins: savedSkins });
   }
 
   // POST /api/local/reconcile — принудительная сверка папок (и добавление найденных MP3)

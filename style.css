@@ -40,7 +40,9 @@ body {
 }
 
 html.skin-gram,
-body.skin-gram {
+body.skin-gram,
+html.skin-tape,
+body.skin-tape {
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -48,7 +50,8 @@ body.skin-gram {
 }
 
 .view-classic[hidden],
-.view-gram[hidden] {
+.view-gram[hidden],
+.view-tape[hidden] {
   display: none !important;
 }
 
@@ -410,7 +413,7 @@ h1 {
 .time:last-child { text-align: right; }
 .seek-wrap { flex: 1; display: flex; align-items: center; height: 24px; }
 
-#seek, .scrub {
+#seek, #seekTape, .scrub {
   --p: 0%;
   -webkit-appearance: none;
   appearance: none;
@@ -421,7 +424,7 @@ h1 {
   cursor: pointer;
   background: linear-gradient(90deg, var(--gold) 0%, var(--gold-bright) var(--p), rgba(255, 255, 255, 0.18) var(--p), rgba(255, 255, 255, 0.18) 100%);
 }
-#seek::-webkit-slider-thumb, .scrub::-webkit-slider-thumb {
+#seek::-webkit-slider-thumb, #seekTape::-webkit-slider-thumb, .scrub::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 15px;
@@ -431,7 +434,7 @@ h1 {
   border: 2px solid var(--gold-deep);
   box-shadow: 0 0 12px rgba(247, 207, 118, 0.85);
 }
-#seek::-moz-range-thumb, .scrub::-moz-range-thumb {
+#seek::-moz-range-thumb, #seekTape::-moz-range-thumb, .scrub::-moz-range-thumb {
   width: 15px;
   height: 15px;
   border-radius: 50%;
@@ -689,7 +692,9 @@ h1 {
 .cover.has-cover-img,
 .p-cover.has-cover-img,
 .story-avatar.has-cover-img,
-.si-ico.has-cover-img {
+.si-ico.has-cover-img,
+.cl-cover.has-cover-img,
+.shelf-cover.has-cover-img {
   padding: 0;
   overflow: hidden;
 }
@@ -1230,4 +1235,915 @@ h1 {
   .karaoke-stage { top: 90px; left: 14px; right: 62px; bottom: 204px; }
   .k-line { font-size: 0.88rem; }
   .k-line.active { font-size: 1.02rem; }
+}
+
+
+
+/* =========================================================================
+   СКИН 3: Ретро-кассетник (WinterDeck C-90 · фиксированная дека + лента в центре)
+   ========================================================================= */
+.view-tape {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.tape-app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (min-width: 520px) {
+  .tape-app {
+    width: min(440px, 94vw);
+    height: min(860px, 94dvh);
+    border-radius: 30px;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75), 0 0 50px rgba(247, 207, 118, 0.1);
+  }
+}
+
+/* Единый корпус Hi-Fi деки (верх фиксирован, центр скроллится, низ фиксирован) */
+.tape-deck {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(168deg, #1f2e3a 0%, #121d27 46%, #0a121b 100%);
+  border-top: 1px solid rgba(247, 207, 118, 0.24);
+  overflow: hidden;
+}
+
+@media (min-width: 520px) {
+  .tape-deck {
+    border-radius: 30px;
+    border: 1px solid rgba(247, 207, 118, 0.3);
+    padding: 12px 14px 14px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 200, 0.24),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* --- ВЕРХНЯЯ ФИКСИРОВАННАЯ ЗОНА --- */
+.deck-top-zone {
+  flex: none;
+}
+
+.tape-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+
+.tape-brand-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.tape-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.tape-logo {
+  flex: none;
+  white-space: nowrap;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #fff;
+  line-height: 1;
+}
+
+.deck-model {
+  flex: none;
+  white-space: nowrap;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: #161108;
+  background: linear-gradient(135deg, #fff1c2, #e2a447);
+}
+
+.festive-badge.tape-mini-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 0.56rem;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.festive-badge.tape-mini-badge .spark {
+  flex: none;
+  font-size: 0.66rem;
+}
+
+.deck-sub-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.deck-brand {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: rgba(205, 224, 238, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-led-wrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgba(205, 224, 238, 0.68);
+}
+
+.deck-power-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff5c77;
+  box-shadow: 0 0 8px rgba(255, 92, 119, 0.85);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.tape-deck.is-playing .deck-power-led {
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399, 0 0 18px rgba(52, 211, 153, 0.7);
+}
+.tape-deck.is-playing .deck-led-wrap {
+  color: #86efac;
+}
+
+/* Отсек кассеты со стеклянной дверцей */
+.cassette-bay {
+  position: relative;
+  padding: 8px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #070d14 0%, #0b1620 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 6px 16px rgba(0, 0, 0, 0.82),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.cassette-bay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    122deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.025) 32%,
+    transparent 33%,
+    transparent 74%,
+    rgba(247, 207, 118, 0.05) 100%
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Сама аудиокассета */
+.cassette {
+  position: relative;
+  padding: 8px 9px 6px;
+  border-radius: 11px;
+  background: linear-gradient(165deg, #2b3946 0%, #1a2530 48%, #131c25 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.6),
+    0 6px 16px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.18s ease;
+}
+.cassette:active { transform: scale(0.992); }
+
+/* Плавный параллельный кроссфейд содержимого внутри стационарной кассеты */
+.xf-out {
+  pointer-events: none;
+  animation: tapeXfOut 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.xf-in {
+  animation: tapeXfIn 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes tapeXfOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes tapeXfIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.c-screw {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #cfdbe6, #4b5d6c 75%);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.65);
+  z-index: 2;
+}
+.c-screw::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 2.5px;
+  height: 1px;
+  background: rgba(12, 20, 28, 0.78);
+  transform: rotate(35deg);
+}
+.cs-tl { top: 5px; left: 5px; }
+.cs-tr { top: 5px; right: 5px; }
+.cs-bl { bottom: 5px; left: 5px; }
+.cs-br { bottom: 5px; right: 5px; }
+
+/* Бумажная ретро-наклейка на кассете */
+.cassette-label {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #faf3e2 0%, #f1e4c8 100%);
+  color: #17202a;
+  box-shadow:
+    inset 0 0 0 1px rgba(120, 88, 36, 0.25),
+    0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+.cl-stripe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  background: linear-gradient(90deg, #b82944 0%, #d4425c 38%, #d4962c 72%, #1c7c5c 100%);
+  color: #fffaf0;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.cl-side {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(14, 20, 28, 0.42);
+}
+.cl-num-slot {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+.cl-num {
+  grid-area: 1 / 1;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.cl-body-stage {
+  display: grid;
+  position: relative;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 15px,
+      rgba(26, 48, 66, 0.09) 15px,
+      rgba(26, 48, 66, 0.09) 16px
+    );
+}
+
+.cl-body {
+  grid-area: 1 / 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+}
+
+.cl-cover {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #1d3948, #0e1d29);
+  border: 1.5px solid rgba(23, 32, 42, 0.22);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+}
+
+.cl-meta { flex: 1; min-width: 0; }
+.cl-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #131c26;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cl-artist {
+  margin-top: 1px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #465869;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Центральное окошко кассеты с вращающимися бобинами и лентой */
+.cassette-window {
+  position: relative;
+  margin: 7px 8px 4px;
+  height: 54px;
+  border-radius: 27px;
+  background: linear-gradient(180deg, #070d14 0%, #0d1823 50%, #070d14 100%);
+  border: 1.5px solid rgba(247, 207, 118, 0.24);
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.88);
+  padding: 0 6px;
+  overflow: hidden;
+}
+
+.tape-scale-glass {
+  position: absolute;
+  left: 70px;
+  right: 70px;
+  top: 9px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.52rem;
+  font-weight: 700;
+  color: rgba(247, 207, 118, 0.52);
+  border-bottom: 1px dashed rgba(247, 207, 118, 0.22);
+  padding-bottom: 2px;
+  pointer-events: none;
+}
+
+.cw-stage {
+  display: grid;
+  width: 100%;
+  height: 100%;
+}
+
+.cw-layer {
+  --tape-p: 0;
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 60px 1fr 60px;
+  align-items: center;
+}
+
+.tape-reel-slot {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+}
+
+.tape-pack {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      circle,
+      #2c1b14 0px,
+      #3a241a 1.5px,
+      #1f120d 3px
+    );
+  box-shadow: 0 0 0 1px rgba(247, 207, 118, 0.18), 0 2px 6px rgba(0, 0, 0, 0.7);
+  transition: width 0.25s linear, height 0.25s linear;
+}
+.tape-pack-l {
+  width: calc(36px + (1 - var(--tape-p)) * 16px);
+  height: calc(36px + (1 - var(--tape-p)) * 16px);
+}
+.tape-pack-r {
+  width: calc(36px + var(--tape-p) * 16px);
+  height: calc(36px + var(--tape-p) * 16px);
+}
+
+.reel {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  animation: reelSpin 2.6s linear infinite;
+  animation-play-state: paused;
+}
+.tape-deck.is-playing .reel {
+  animation-play-state: running;
+}
+.cw-layer.xf-out .reel {
+  animation: none;
+}
+.reel-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+@keyframes reelSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
+.tape-bridge {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 4px 14px;
+}
+.tape-ribbon {
+  width: 100%;
+  height: 5px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #4b2d20 0%, #26150e 60%, #3d2419 100%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.cassette-bottom {
+  width: 66%;
+  height: 11px;
+  margin: 4px auto 0;
+  border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(180deg, #101922, #091017);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+}
+.c-hole {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #04070b;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.c-capstan {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: rgba(247, 207, 118, 0.38);
+}
+
+/* VFD Дисплей + LED Эквалайзер */
+.vfd-panel {
+  margin-top: 8px;
+  padding: 7px 10px 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #050c12 0%, #09141d 100%);
+  border: 1px solid rgba(124, 232, 255, 0.16);
+  box-shadow:
+    inset 0 4px 12px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.vfd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.vfd-flags {
+  display: inline-flex;
+  gap: 5px;
+}
+.vfd-tag {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.54rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  color: rgba(124, 232, 255, 0.45);
+  border: 1px solid rgba(124, 232, 255, 0.18);
+  transition: color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.tape-deck.is-playing .vfd-tag {
+  color: #8be9ff;
+  border-color: rgba(139, 233, 255, 0.52);
+  box-shadow: 0 0 10px rgba(139, 233, 255, 0.22);
+}
+
+.vfd-counter {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--gold-bright);
+  text-shadow: 0 0 10px rgba(247, 207, 118, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+.vfd-sep { opacity: 0.45; }
+
+.tape-eq-canvas {
+  display: block;
+  width: 100%;
+  height: 32px;
+}
+
+.vfd-karaoke {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(247, 207, 118, 0.14);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  text-shadow: 0 0 10px rgba(247, 207, 118, 0.42);
+}
+.vfd-karaoke[hidden] { display: none; }
+.vk-mic { flex: none; color: #34d399; }
+.vk-line {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- ЦЕНТРАЛЬНАЯ ПРОКРУЧИВАЕМАЯ ПОЛКА КАССЕТ --- */
+.tape-rack {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(5, 11, 17, 0.78) 0%, rgba(7, 15, 22, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.rack-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 11px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(10, 20, 30, 0.65);
+}
+.rack-title {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--gold-bright);
+}
+.rack-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tape-shelf {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 7px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(247, 207, 118, 0.32) transparent;
+}
+.tape-shelf::-webkit-scrollbar { width: 4px; }
+.tape-shelf::-webkit-scrollbar-track { background: transparent; }
+.tape-shelf::-webkit-scrollbar-thumb {
+  background: rgba(247, 207, 118, 0.34);
+  border-radius: 999px;
+}
+
+.shelf-item {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(160deg, rgba(22, 37, 48, 0.78), rgba(11, 20, 29, 0.88));
+  color: #fff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.shelf-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--spine, #f7cf76);
+  box-shadow: 0 0 10px var(--spine, #f7cf76);
+}
+.shelf-item:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: linear-gradient(160deg, rgba(28, 46, 60, 0.88), rgba(14, 25, 36, 0.94));
+}
+.shelf-item:active { transform: scale(0.985); }
+.shelf-item.active {
+  border-color: rgba(247, 207, 118, 0.65);
+  background: linear-gradient(135deg, rgba(247, 207, 118, 0.16), rgba(16, 32, 44, 0.95));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 16px rgba(247, 207, 118, 0.12);
+}
+
+.shelf-num {
+  flex: none;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: rgba(205, 224, 238, 0.58);
+  min-width: 24px;
+}
+.shelf-item.active .shelf-num { color: var(--gold-bright); }
+
+.shelf-cover {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 30% 25%, #1d3c44, #0b1822 85%);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+}
+
+.shelf-meta { flex: 1; min-width: 0; }
+.shelf-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shelf-item.active .shelf-title { color: var(--gold-bright); }
+.shelf-artist {
+  margin-top: 1px;
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelf-eq {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 13px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.shelf-eq i {
+  width: 2.5px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--gold-bright);
+}
+.shelf-item.playing .shelf-eq { opacity: 1; }
+.shelf-item.playing .shelf-eq i { animation: pEq 0.72s ease-in-out infinite; }
+.shelf-item.playing .shelf-eq i:nth-child(2) { animation-delay: 0.16s; }
+.shelf-item.playing .shelf-eq i:nth-child(3) { animation-delay: 0.32s; }
+
+/* --- НИЖНЯЯ ФИКСИРОВАННАЯ ЗОНА: ПЕРЕМОТКА + РЕАКЦИИ + КНОПКИ --- */
+.deck-bottom-zone {
+  flex: none;
+  padding-top: 2px;
+}
+
+.tape-seek-row {
+  margin: 0 2px 8px;
+  display: flex;
+  align-items: center;
+  height: 18px;
+}
+
+.tape-reacts-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tape-react {
+  flex: 1;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+  color: #e6f2fa;
+  font-family: inherit;
+  font-size: 1.06rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.tape-react:active { transform: scale(0.94); }
+.tape-react.on {
+  background: linear-gradient(135deg, rgba(247, 207, 118, 0.24), rgba(232, 72, 99, 0.18));
+  border-color: rgba(247, 207, 118, 0.65);
+  color: var(--gold-bright);
+  box-shadow: 0 0 14px rgba(247, 207, 118, 0.18);
+}
+
+/* Тактильные механические кнопки управления */
+.tape-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 15px;
+  background: rgba(5, 11, 17, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.75);
+}
+
+.mech-btn {
+  position: relative;
+  height: 52px;
+  padding: 6px 4px 5px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, #2a3b47 0%, #1b2833 55%, #131e27 100%);
+  color: #dceaf5;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 3px 0 #080f16,
+    0 5px 10px rgba(0, 0, 0, 0.48);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.mech-btn:hover {
+  background: linear-gradient(180deg, #324654 0%, #20303d 55%, #16232e 100%);
+  color: #fff;
+}
+.mech-btn:active,
+.mech-btn.on,
+.tape-deck.is-playing .mech-play {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.45),
+    0 1px 0 #080f16,
+    0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+.mech-led {
+  width: 14px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.mech-btn.on .mech-led {
+  background: var(--gold-bright);
+  box-shadow: 0 0 8px var(--gold);
+}
+.mech-btn.on {
+  border-color: rgba(247, 207, 118, 0.55);
+  color: var(--gold-bright);
+}
+
+.mech-lbl {
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  opacity: 0.74;
+}
+
+.mech-play {
+  color: #161108;
+  border-color: rgba(255, 245, 212, 0.8);
+  background: linear-gradient(180deg, #fff1c2 0%, #f7cf76 52%, #d19026 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 3px 0 #7a5010,
+    0 6px 16px rgba(214, 147, 40, 0.38);
+}
+.mech-play:hover {
+  color: #161108;
+  background: linear-gradient(180deg, #fff7d8 0%, #fbd98a 52%, #db9b2f 100%);
+}
+.mech-play .mech-led {
+  background: rgba(22, 17, 8, 0.26);
+}
+.mech-play .ic-pause { display: none; }
+.tape-deck.is-playing .mech-play .ic-play { display: none; }
+.tape-deck.is-playing .mech-play .ic-pause { display: block; }
+.tape-deck.is-playing .mech-play .mech-led {
+  background: #10b981;
+  box-shadow: 0 0 8px #34d399;
+}
+
+/* Адаптив под невысокие экраны (iPhone SE и др.) */
+@media (max-height: 700px) {
+  .tape-deck { padding: calc(6px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom)); }
+  .tape-topbar { margin-bottom: 6px; }
+  .cassette-bay { padding: 6px; }
+  .cassette { padding: 6px 8px 5px; }
+  .cl-body { padding: 5px 8px; }
+  .cl-cover { width: 32px; height: 32px; }
+  .cassette-window { height: 46px; margin: 5px 6px 3px; }
+  .tape-scale-glass { top: 6px; }
+  .tape-bridge { padding-bottom: 11px; }
+  .tape-pack-l { width: calc(32px + (1 - var(--tape-p)) * 12px); height: calc(32px + (1 - var(--tape-p)) * 12px); }
+  .tape-pack-r { width: calc(32px + var(--tape-p) * 12px); height: calc(32px + var(--tape-p) * 12px); }
+  .reel { width: 28px; height: 28px; }
+  .cassette-bottom { height: 9px; margin-top: 3px; }
+  .vfd-panel { margin-top: 6px; padding: 5px 8px; }
+  .tape-eq-canvas { height: 24px; }
+  .tape-rack { margin: 6px 0; }
+  .tape-react { min-height: 36px; padding: 6px 8px; font-size: 0.96rem; }
+  .mech-btn { height: 46px; }
 }

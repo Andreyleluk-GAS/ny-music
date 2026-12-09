@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body class="skin-gram">
 <div class="bg-glow" aria-hidden="true">
@@ -192,6 +192,205 @@
   <div class="desktop-hint" aria-hidden="true">↑ ↓ свайп треков · Пробел — пауза</div>
 </div>
 
+<!-- ==================== СКИН 3: Ретро-кассетник ==================== -->
+<div id="viewTape" class="view-tape" hidden>
+  <div class="tape-app">
+    <section class="tape-deck" id="tapeDeck" aria-label="Новогодний кассетный плеер">
+      <!-- Верхняя фиксированная зона: шапка + кассета + VFD/эквалайзер -->
+      <div class="deck-top-zone">
+        <header class="tape-topbar">
+          <div class="tape-brand-col">
+            <div class="tape-title-line">
+              <span class="tape-logo">Winter<span class="gold-text">Deck</span></span>
+              <span class="deck-model">C-90</span>
+              <span class="festive-badge tape-mini-badge" id="tapeBadge"><span class="spark">✦</span> Middle</span>
+            </div>
+            <div class="deck-sub-strip">
+              <span class="deck-brand">HI-FI STEREO · <span id="trackCountTape"></span></span>
+              <span class="deck-led-wrap"><i class="deck-power-led"></i><span id="tapeStatusLbl">STANDBY</span></span>
+            </div>
+          </div>
+          <button id="skinBtnTape" class="top-btn skin-active" aria-label="Сменить скин" title="Сменить скин">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2v20M4.93 7l14.14 10M19.07 7L4.93 17"/>
+              <path d="M12 2l2.3 2.3M12 2L9.7 4.3M12 22l2.3-2.3M12 22l-2.3-2.3"/>
+            </svg>
+          </button>
+        </header>
+
+        <!-- Отсек кассеты -->
+        <div class="cassette-bay">
+          <div class="cassette" id="cassetteBody" role="button" tabindex="0" aria-label="Воспроизвести или пауза">
+            <span class="c-screw cs-tl" aria-hidden="true"></span>
+            <span class="c-screw cs-tr" aria-hidden="true"></span>
+            <span class="c-screw cs-bl" aria-hidden="true"></span>
+            <span class="c-screw cs-br" aria-hidden="true"></span>
+
+            <div class="cassette-label">
+              <div class="cl-stripe">
+                <span class="cl-side">SIDE A</span>
+                <span class="cl-type">CHROME · WINTER HI-FI</span>
+                <span class="cl-num-slot" id="tapeNumSlot"><span class="cl-num" id="tapeNum">A-01</span></span>
+              </div>
+              <div class="cl-body-stage" id="tapeLabelStage">
+                <div class="cl-body" id="tapeLabelBody">
+                  <div class="cl-cover" id="tapeCover">🎄</div>
+                  <div class="cl-meta">
+                    <div class="cl-title" id="tapeTitle">Выбери кассету</div>
+                    <div class="cl-artist" id="tapeArtist">Нажми Play или кассету ниже</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cassette-window" id="cassetteWindow">
+              <div class="tape-scale-glass" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+              <div class="cw-stage" id="tapeWindowStage">
+                <div class="cw-layer" id="tapeWindowLayer" style="--tape-p: 0;">
+                  <div class="tape-reel-slot">
+                    <div class="tape-pack tape-pack-l">
+                      <div class="reel reel-l">
+                        <svg viewBox="0 0 48 48" class="reel-svg" aria-hidden="true">
+                          <circle cx="24" cy="24" r="21" fill="#18232d" stroke="rgba(247,207,118,.65)" stroke-width="2"/>
+                          <circle cx="24" cy="24" r="9.5" fill="#091017" stroke="#f7cf76" stroke-width="1.6"/>
+                          <g fill="#f7cf76">
+                            <rect x="22.5" y="13.5" width="3" height="5" rx="1"/>
+                            <rect x="22.5" y="29.5" width="3" height="5" rx="1"/>
+                            <rect x="22.5" y="13.5" width="3" height="5" rx="1" transform="rotate(60 24 24)"/>
+                            <rect x="22.5" y="29.5" width="3" height="5" rx="1" transform="rotate(60 24 24)"/>
+                            <rect x="22.5" y="13.5" width="3" height="5" rx="1" transform="rotate(120 24 24)"/>
+                            <rect x="22.5" y="29.5" width="3" height="5" rx="1" transform="rotate(120 24 24)"/>
+                          </g>
+                          <circle cx="24" cy="24" r="3" fill="#0b141c"/>
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="tape-bridge" aria-hidden="true">
+                    <div class="tape-ribbon"></div>
+                  </div>
+
+                  <div class="tape-reel-slot">
+                    <div class="tape-pack tape-pack-r">
+                      <div class="reel reel-r">
+                        <svg viewBox="0 0 48 48" class="reel-svg" aria-hidden="true">
+                          <circle cx="24" cy="24" r="21" fill="#18232d" stroke="rgba(247,207,118,.65)" stroke-width="2"/>
+                          <circle cx="24" cy="24" r="9.5" fill="#091017" stroke="#f7cf76" stroke-width="1.6"/>
+                          <g fill="#f7cf76">
+                            <rect x="22.5" y="13.5" width="3" height="5" rx="1"/>
+                            <rect x="22.5" y="29.5" width="3" height="5" rx="1"/>
+                            <rect x="22.5" y="13.5" width="3" height="5" rx="1" transform="rotate(60 24 24)"/>
+                            <rect x="22.5" y="29.5" width="3" height="5" rx="1" transform="rotate(60 24 24)"/>
+                            <rect x="22.5" y="13.5" width="3" height="5" rx="1" transform="rotate(120 24 24)"/>
+                            <rect x="22.5" y="29.5" width="3" height="5" rx="1" transform="rotate(120 24 24)"/>
+                          </g>
+                          <circle cx="24" cy="24" r="3" fill="#0b141c"/>
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cassette-bottom" aria-hidden="true">
+              <span class="c-hole"></span>
+              <span class="c-capstan"></span>
+              <span class="c-capstan"></span>
+              <span class="c-hole"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- VFD дисплей + LED эквалайзер -->
+        <div class="vfd-panel">
+          <div class="vfd-top">
+            <span class="vfd-flags"><span class="vfd-tag">STEREO</span><span class="vfd-tag">DOLBY NR</span></span>
+            <span class="vfd-counter"><span id="tCurTape">0:00</span> <span class="vfd-sep">/</span> <span id="tDurTape">0:00</span></span>
+          </div>
+          <canvas id="tapeEq" class="tape-eq-canvas" aria-hidden="true"></canvas>
+          <div id="tapeKaraoke" class="vfd-karaoke" hidden>
+            <span class="vk-mic" aria-hidden="true">♪</span>
+            <span id="tapeKaraokeLine" class="vk-line"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Центральная прокручиваемая полка кассет -->
+      <div class="tape-rack" aria-label="Полка кассет">
+        <div class="rack-head">
+          <span class="rack-title">ПОЛКА КАССЕТ</span>
+          <span class="rack-sub">Листай и выбирай трек</span>
+        </div>
+        <ul class="tape-shelf" id="tapeShelf"></ul>
+      </div>
+
+      <!-- Нижняя фиксированная зона: перемотка + реакции + механические кнопки -->
+      <div class="deck-bottom-zone">
+        <div class="tape-seek-row">
+          <input type="range" id="seekTape" min="0" max="1000" value="0" aria-label="Перемотка кассеты">
+        </div>
+
+        <div class="tape-reacts-row" id="tapeReacts"></div>
+
+        <div class="tape-controls">
+          <button type="button" id="shuffleTape" class="mech-btn" aria-label="Случайный трек" title="Случайный трек">
+            <span class="mech-led"></span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/>
+              <polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/>
+              <line x1="4" y1="4" x2="9" y2="9"/>
+            </svg>
+            <span class="mech-lbl">SHUF</span>
+          </button>
+
+          <button type="button" id="prevTape" class="mech-btn" aria-label="Предыдущий трек" title="Предыдущий трек">
+            <span class="mech-led"></span>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <rect x="4" y="5" width="2.6" height="14" rx="1.3"/>
+              <path d="M19.5 6.4a1.2 1.2 0 0 0-1.85-1.01L8.9 11a1.2 1.2 0 0 0 0 2.02l8.75 5.6A1.2 1.2 0 0 0 19.5 17.6V6.4z"/>
+            </svg>
+            <span class="mech-lbl">REW</span>
+          </button>
+
+          <button type="button" id="playTape" class="mech-btn mech-play" aria-label="Воспроизвести или пауза" title="Play / Pause">
+            <span class="mech-led"></span>
+            <svg class="ic-play" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+              <path d="M7.5 5.6a1.3 1.3 0 0 1 1.98-1.1l10.2 6.4a1.3 1.3 0 0 1 0 2.2l-10.2 6.4a1.3 1.3 0 0 1-1.98-1.1V5.6z"/>
+            </svg>
+            <svg class="ic-pause" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4.5" width="4.4" height="15" rx="2"/>
+              <rect x="13.6" y="4.5" width="4.4" height="15" rx="2"/>
+            </svg>
+            <span class="mech-lbl">PLAY</span>
+          </button>
+
+          <button type="button" id="nextTape" class="mech-btn" aria-label="Следующий трек" title="Следующий трек">
+            <span class="mech-led"></span>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <rect x="17.4" y="5" width="2.6" height="14" rx="1.3"/>
+              <path d="M4.5 6.4a1.2 1.2 0 0 1 1.85-1.01L15.1 11a1.2 1.2 0 0 1 0 2.02l-8.75 5.6A1.2 1.2 0 0 1 4.5 17.6V6.4z"/>
+            </svg>
+            <span class="mech-lbl">FF</span>
+          </button>
+
+          <button type="button" id="repeatTape" class="mech-btn" aria-label="Повтор трека" title="Повтор текущего трека">
+            <span class="mech-led"></span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"/>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+              <polyline points="7 23 3 19 7 15"/>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+            </svg>
+            <span class="mech-lbl">REP 1</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
 <div id="exitModal" class="exit-backdrop" role="dialog" aria-modal="true" aria-labelledby="exitTitle" hidden>
   <div class="exit-modal">
     <div class="exit-ico" aria-hidden="true">🎄</div>
@@ -210,6 +409,6 @@
 <script src="config.js"></script>
 <script src="emoji.js?v=1"></script>
 <script src="art.js?v=6"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

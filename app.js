@@ -10,11 +10,48 @@ const sheetEl = $('sheet');
 const sheetBackdrop = $('sheetBackdrop');
 const sheetListEl = $('sheetList');
 const seekClassic = $('seek');
+const seekTape = $('seekTape');
+const tapeShelfEl = $('tapeShelf');
+const tapeEqCv = $('tapeEq');
+const cassetteBodyEl = $('cassetteBody');
+const tapeWindowLayerEl = $('tapeWindowLayer');
+
+const SKIN_ORDER = ['classic', 'gram', 'tape'];
+const SKIN_LABELS = {
+  classic: '🎄 Новогодний вайб',
+  gram: '✨ NewYearGram',
+  tape: '📼 Ретро-кассетник'
+};
+
+const CLASS_NAMES = { 1: 'Elementary', 2: 'Middle' };
+const activeClass = (() => {
+  let raw = window.PLAYLIST_CLASS;
+  if (raw == null) raw = new URLSearchParams(location.search).get('class');
+  if (raw == null) return null;
+  const s = String(raw).trim().toLowerCase();
+  if (s === '1' || s === 'elementary' || s === 'elem') return 1;
+  if (s === '2' || s === 'middle' || s === 'mid') return 2;
+  return null;
+})();
+const ENTRY_KEY = activeClass === 1 ? 'elementary' : (activeClass === 2 ? 'middle' : 'all');
+const FALLBACK_SKIN = SKIN_ORDER.includes(window.DEFAULT_SKIN)
+  ? window.DEFAULT_SKIN
+  : (activeClass === 1 ? 'classic' : 'gram');
+let DEFAULT_SKIN = (() => {
+  try {
+    const cached = JSON.parse(localStorage.getItem('ny_skins_cache') || '{}');
+    if (cached && SKIN_ORDER.includes(cached[ENTRY_KEY])) return cached[ENTRY_KEY];
+  } catch (_) {}
+  return FALLBACK_SKIN;
+})();
 
 const REACTS = [['fire', '🔥'], ['tree', '🎄'], ['snow', '❄️']];
 let tracks = [], cur = -1, visibleIdx = 0;
-let currentSkin = 'gram'; // По умолчанию сразу открывается NewYearGram
-let classicCards = [], slides = [], storyBtns = [], sheetItems = [];
+let currentSkin = DEFAULT_SKIN;
+let userSwitchedSkin = false;
+let classicCards = [], slides = [], storyBtns = [], sheetItems = [], tapeShelfItems = [], tapeReactBtns = [];
+let lastTapeIdx = -1, tapeXfTimer = null;
+const tapePeaks = new Float32Array(18);
 let userStarted = false, repeatOne = false, hasSwiped = false;
 let programmaticScroll = false, scrollLockTimer = null;
 let karaokeEnabled = localStorage.getItem('ny_karaoke') !== '0';
@@ -135,9 +172,9 @@ const Nav = {
         if (st.nyRole === 'base') this.rootActivated = false;
         return;
       }
-      // 2. Возвращаемся из классического скина в главный NewYearGram
-      if (currentSkin === 'classic' && tracks.length > 0) {
-        setSkin('gram', true);
+      // 2. Возвращаемся из альтернативного скина в основной
+      if (currentSkin !== DEFAULT_SKIN && tracks.length > 0) {
+        setSkin(DEFAULT_SKIN, true);
         if (st.nyRole === 'base') this.rootActivated = false;
         return;
       }
@@ -644,6 +681,14 @@ function setAllProgress(idx, val, tCurStr, tDurStr) {
   seekClassic.style.setProperty('--p', pct);
   if (tCurStr !== undefined) $('tCur').textContent = tCurStr;
   if (tDurStr !== undefined) $('tDur').textContent = tDurStr;
+  // Скин Ретро-кассетник
+  if (seekTape) {
+    seekTape.value = v;
+    seekTape.style.setProperty('--p', pct);
+    if (tapeWindowLayerEl) tapeWindowLayerEl.style.setProperty('--tape-p', (v / 1000).toFixed(3));
+    if (tCurStr !== undefined && $('tCurTape')) $('tCurTape').textContent = tCurStr;
+    if (tDurStr !== undefined && $('tDurTape')) $('tDurTape').textContent = tDurStr;
+  }
   // Скин NewYearGram
   const s = slides[idx];
   if (s) {
@@ -742,6 +787,7 @@ function play(i, startAtSec = 0) {
   $('pTitle').textContent = t.title;
   $('pArtist').textContent = t.artist;
   renderBadgeInto($('pCover'), t);
+  updateTapeDeckMeta(i, true);
   setAllProgress(i, 0, '0:00', '0:00');
   ensureSlideLyrics(i);
   if (i + 1 < tracks.length) ensureSlideLyrics(i + 1);
@@ -854,6 +900,11 @@ function toggleRepeat() {
     rClassic.classList.toggle('on', repeatOne);
     rClassic.setAttribute('aria-pressed', String(repeatOne));
   }
+  const rTape = $('repeatTape');
+  if (rTape) {
+    rTape.classList.toggle('on', repeatOne);
+    rTape.setAttribute('aria-pressed', String(repeatOne));
+  }
   slides.forEach(s => {
     s.repBtn.classList.toggle('on', repeatOne);
     s.repBtn.setAttribute('aria-pressed', String(repeatOne));
@@ -883,6 +934,15 @@ function sync() {
     c.classList.toggle('active', n === cur);
     c.classList.toggle('playing', n === cur && playing);
   });
+  // Скин Ретро-кассетник
+  const deck = $('tapeDeck');
+  if (deck) deck.classList.toggle('is-playing', playing);
+  const stLbl = $('tapeStatusLbl');
+  if (stLbl) stLbl.textContent = playing ? 'PLAYING' : (cur >= 0 ? 'PAUSED' : 'STANDBY');
+  tapeShelfItems.forEach((item, n) => {
+    item.classList.toggle('active', n === cur);
+    item.classList.toggle('playing', n === cur && playing);
+  });
   // Скин NewYearGram
   slides.forEach((s, n) => {
     const isThis = n === cur && playing;
@@ -893,20 +953,50 @@ function sync() {
   updateMediaPosition();
 }
 
+function nextSkinName(skin) {
+  const idx = SKIN_ORDER.indexOf(skin);
+  return SKIN_ORDER[(idx + 1) % SKIN_ORDER.length];
+}
+
+function updateSkinBtnHints() {
+  const nextLabel = SKIN_LABELS[nextSkinName(currentSkin)];
+  const title = `Сменить скин → ${nextLabel}`;
+  ['skinBtnClassic', 'skinBtnGram', 'skinBtnTape'].forEach(id => {
+    const btn = $(id);
+    if (btn) {
+      btn.title = title;
+      btn.setAttribute('aria-label', title);
+    }
+  });
+}
+
+function cycleSkin() {
+  userSwitchedSkin = true;
+  const next = nextSkinName(currentSkin);
+  setSkin(next);
+  Nav.showToast(SKIN_LABELS[next], 1700);
+}
+
 /* ===== Переключение скина по кнопке «снежинка» ===== */
 function setSkin(skin, fromBack = false) {
   const prevSkin = currentSkin;
   currentSkin = skin;
   const isGram = skin === 'gram';
-  if (!fromBack && !isGram && prevSkin === 'gram') {
-    Nav.pushAction('classic');
+  const isClassic = skin === 'classic';
+  const isTape = skin === 'tape';
+  if (!fromBack && skin !== DEFAULT_SKIN && prevSkin === DEFAULT_SKIN) {
+    Nav.pushAction('skin');
   }
   document.documentElement.classList.toggle('skin-gram', isGram);
-  document.body.classList.toggle('skin-classic', !isGram);
+  document.documentElement.classList.toggle('skin-tape', isTape);
+  document.body.classList.toggle('skin-classic', isClassic);
   document.body.classList.toggle('skin-gram', isGram);
-  $('viewClassic').hidden = isGram;
+  document.body.classList.toggle('skin-tape', isTape);
+  $('viewClassic').hidden = !isClassic;
   $('viewGram').hidden = !isGram;
+  if ($('viewTape')) $('viewTape').hidden = !isTape;
   closeSheet();
+  updateSkinBtnHints();
 
   if (isGram) {
     window.scrollTo(0, 0);
@@ -919,8 +1009,19 @@ function setSkin(skin, fromBack = false) {
       refreshMarquees();
       syncKaraokeUI(target);
     });
-  } else {
+  } else if (isClassic) {
     buildClassicLights();
+  } else if (isTape) {
+    window.scrollTo(0, 0);
+    const target = cur >= 0 ? cur : 0;
+    if (tracks.length) {
+      updateTapeDeckMeta(target, false);
+      ensureSlideLyrics(target);
+      requestAnimationFrame(() => {
+        const el = tapeShelfItems[target];
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      });
+    }
   }
   sync();
 }
@@ -1062,6 +1163,18 @@ function burst(emoji, x, y) {
   }
 }
 
+function syncTapeReacts(idx) {
+  if (!tapeReactBtns.length || idx < 0 || idx >= tracks.length) return;
+  const t = tracks[idx];
+  const mineVal = Store.mine()[t.id];
+  const countsObj = Store.counts()[t.id] || {};
+  tapeReactBtns.forEach((btn, n) => {
+    const k = REACTS[n][0], e = REACTS[n][1];
+    btn.classList.toggle('on', mineVal === k);
+    btn.textContent = `${e} ${countsObj[k] || 0}`;
+  });
+}
+
 function updateTrackReacts(idx, mineVal, countsObj) {
   // Классическая карточка
   const card = classicCards[idx];
@@ -1080,6 +1193,238 @@ function updateTrackReacts(idx, mineVal, countsObj) {
       btn.querySelector('.rail-cnt').textContent = (countsObj && countsObj[k]) || 0;
     });
   }
+  // Реакции Ретро-кассетника
+  const tapeIdx = cur >= 0 ? cur : 0;
+  if (idx === tapeIdx && tapeReactBtns.length) {
+    tapeReactBtns.forEach((btn, n) => {
+      const k = REACTS[n][0], e = REACTS[n][1];
+      btn.classList.toggle('on', mineVal === k);
+      btn.textContent = `${e} ${(countsObj && countsObj[k]) || 0}`;
+    });
+  }
+}
+
+/* ===== СКИН 3: Ретро-кассетник (WinterDeck C-90) ===== */
+function stripIds(root) {
+  if (root.removeAttribute) root.removeAttribute('id');
+  root.querySelectorAll && root.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  return root;
+}
+
+function updateTapeDeckMeta(idx, animateCrossfade = false) {
+  if (idx < 0 || idx >= tracks.length) return;
+  const t = tracks[idx];
+  const shouldCrossfade = animateCrossfade && currentSkin === 'tape' && lastTapeIdx >= 0 && lastTapeIdx !== idx;
+  lastTapeIdx = idx;
+
+  const numSlot = $('tapeNumSlot'), numEl = $('tapeNum');
+  const labelStage = $('tapeLabelStage'), labelBody = $('tapeLabelBody');
+  const winStage = $('tapeWindowStage');
+
+  if (shouldCrossfade) {
+    clearTimeout(tapeXfTimer);
+    [numSlot, labelStage, winStage].forEach(st => {
+      if (st) st.querySelectorAll('.xf-out').forEach(g => g.remove());
+    });
+
+    // 1. Старый номер кассеты плавно исчезает
+    if (numSlot && numEl) {
+      const ghostNum = stripIds(numEl.cloneNode(true));
+      ghostNum.classList.remove('xf-in');
+      ghostNum.classList.add('xf-out');
+      numSlot.appendChild(ghostNum);
+    }
+
+    // 2. Старая обложка и подписи плавно исчезают
+    if (labelStage && labelBody) {
+      const ghostLabel = stripIds(labelBody.cloneNode(true));
+      ghostLabel.classList.remove('xf-in');
+      ghostLabel.classList.add('xf-out');
+      labelStage.appendChild(ghostLabel);
+    }
+
+    // 3. Старые барашки с текущей намоткой плёнки плавно исчезают (фиксируя угол поворота)
+    if (winStage && tapeWindowLayerEl) {
+      const curReels = tapeWindowLayerEl.querySelectorAll('.reel');
+      const reelTransforms = Array.from(curReels).map(r => getComputedStyle(r).transform);
+      const ghostWin = stripIds(tapeWindowLayerEl.cloneNode(true));
+      ghostWin.classList.remove('xf-in');
+      ghostWin.classList.add('xf-out');
+      ghostWin.querySelectorAll('.reel').forEach((r, ri) => {
+        if (reelTransforms[ri] && reelTransforms[ri] !== 'none') r.style.transform = reelTransforms[ri];
+      });
+      winStage.appendChild(ghostWin);
+    }
+  }
+
+  // Обновляем реальное содержимое (новые надписи, обложка, свежая плёнка)
+  if (numEl) numEl.textContent = `A-${pad2(idx + 1)}`;
+  if ($('tapeTitle')) $('tapeTitle').textContent = t.title;
+  if ($('tapeArtist')) $('tapeArtist').textContent = t.artist;
+  renderBadgeInto($('tapeCover'), t);
+  if (tapeWindowLayerEl && shouldCrossfade) tapeWindowLayerEl.style.setProperty('--tape-p', '0');
+  syncTapeReacts(idx);
+
+  if (shouldCrossfade) {
+    [numEl, labelBody, tapeWindowLayerEl].forEach(el => {
+      if (!el) return;
+      el.classList.remove('xf-in');
+      void el.offsetWidth;
+      el.classList.add('xf-in');
+    });
+    tapeXfTimer = setTimeout(() => {
+      [numSlot, labelStage, winStage].forEach(st => {
+        if (st) st.querySelectorAll('.xf-out').forEach(g => g.remove());
+      });
+      [numEl, labelBody, tapeWindowLayerEl].forEach(el => {
+        if (el) el.classList.remove('xf-in');
+      });
+    }, 450);
+  }
+
+  if (animateCrossfade && currentSkin === 'tape') {
+    const shelfBtn = tapeShelfItems[idx];
+    if (shelfBtn && shelfBtn.scrollIntoView) {
+      shelfBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+}
+
+function buildTapeShelf() {
+  if (!tapeShelfEl) return;
+  tapeShelfEl.innerHTML = '';
+  tapeShelfItems = [];
+  const spineColors = ['#ff4d6d', '#f7cf76', '#34d399', '#7ce8ff', '#c084fc', '#ff9e5e'];
+
+  tracks.forEach((t, i) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'shelf-item';
+    btn.style.setProperty('--spine', spineColors[i % spineColors.length]);
+    btn.innerHTML = `
+      <span class="shelf-num">A${pad2(i + 1)}</span>
+      <span class="shelf-cover"></span>
+      <span class="shelf-meta">
+        <div class="shelf-title"></div>
+        <div class="shelf-artist"></div>
+      </span>
+      <span class="shelf-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+    `;
+    renderBadgeInto(btn.querySelector('.shelf-cover'), t);
+    btn.querySelector('.shelf-title').textContent = t.title;
+    btn.querySelector('.shelf-artist').textContent = t.artist;
+    btn.onclick = () => play(i);
+    li.appendChild(btn);
+    tapeShelfEl.appendChild(li);
+    tapeShelfItems.push(btn);
+  });
+}
+
+function updateTapeKaraoke() {
+  const wrap = $('tapeKaraoke');
+  const lineEl = $('tapeKaraokeLine');
+  if (!wrap || !lineEl) return;
+  if (cur < 0 || !slides[cur]) { wrap.hidden = true; return; }
+  const s = slides[cur];
+  const data = s.kData;
+  if (!data || !data.lines || !data.lines.length) { wrap.hidden = true; return; }
+  const d = activeDeck();
+  const t = d.el.currentTime || 0;
+  let activeLine = -1;
+  if (data.synced) {
+    for (let i = 0; i < data.lines.length; i++) {
+      if (t + 0.08 >= data.lines[i].time) activeLine = i;
+      else break;
+    }
+  } else if (isFinite(d.el.duration) && d.el.duration > 0) {
+    activeLine = Math.min(data.lines.length - 1, Math.floor((t / d.el.duration) * data.lines.length));
+  }
+  const item = activeLine >= 0 ? data.lines[activeLine] : null;
+  if (!item || item.pause) {
+    if (item && item.instrumental) {
+      wrap.hidden = false;
+      if (lineEl.textContent !== '• • •') lineEl.textContent = '• • •';
+    } else {
+      wrap.hidden = true;
+    }
+    return;
+  }
+  wrap.hidden = false;
+  if (lineEl.textContent !== item.text) lineEl.textContent = item.text;
+}
+
+function drawTapeEq(playing) {
+  if (!tapeEqCv) return;
+  const rect = tapeEqCv.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(180, Math.round(rect.width * dpr));
+  const h = Math.max(36, Math.round(rect.height * dpr));
+  if (tapeEqCv.width !== w || tapeEqCv.height !== h) {
+    tapeEqCv.width = w;
+    tapeEqCv.height = h;
+  }
+  const ctx = tapeEqCv.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  const BANDS = tapePeaks.length;
+  const SEGS = 8;
+  let hasLive = false;
+  if (playing && analyser && freqData) {
+    analyser.getByteFrequencyData(freqData);
+    for (let i = 0; i < 24; i++) { if (freqData[i] > 4) { hasLive = true; break; } }
+  }
+
+  const colW = w / BANDS;
+  const barW = Math.max(3 * dpr, colW * 0.68);
+  const segGap = Math.max(1.5 * dpr, h * 0.045);
+  const segH = (h - segGap * (SEGS - 1)) / SEGS;
+
+  for (let i = 0; i < BANDS; i++) {
+    const norm = i / (BANDS - 1);
+    const env = 0.55 + 0.45 * Math.sin(norm * Math.PI);
+    let level = 0.1;
+    if (playing) {
+      if (hasLive) {
+        const bin = Math.min(freqData.length - 1, Math.floor(1 + norm * 28));
+        level = Math.max(0.14, Math.pow((freqData[bin] || 0) / 255, 0.85) * env);
+      } else {
+        level = (0.28 + 0.62 * Math.abs(Math.sin(wavePhase * 1.45 + i * 0.52))) * env;
+      }
+    } else {
+      level = 0.12 + 0.05 * Math.sin(wavePhase * 0.7 + i * 0.45);
+    }
+
+    if (level >= tapePeaks[i]) tapePeaks[i] = level;
+    else tapePeaks[i] = Math.max(level, tapePeaks[i] - 0.016);
+
+    const litCount = Math.round(level * SEGS);
+    const peakIdx = Math.min(SEGS - 1, Math.floor(tapePeaks[i] * SEGS));
+    const x = i * colW + (colW - barW) / 2;
+
+    for (let s = 0; s < SEGS; s++) {
+      const y = h - (s + 1) * segH - s * segGap;
+      const isLit = s < litCount;
+      const isPeak = playing && s === peakIdx && peakIdx >= litCount;
+      let col = '#34d399';
+      if (s >= 6) col = '#ff4d6d';
+      else if (s >= 4) col = '#ffd166';
+
+      if (isLit || isPeak) {
+        ctx.fillStyle = col;
+        ctx.globalAlpha = isPeak ? 0.95 : (playing ? 0.92 : 0.35);
+      } else {
+        ctx.fillStyle = 'rgba(139, 233, 255, 0.08)';
+        ctx.globalAlpha = 1;
+      }
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, barW, segH, 1.5 * dpr);
+      else ctx.rect(x, y, barW, segH);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 async function handleReact(idx, key, emoji, ev) {
@@ -1152,6 +1497,11 @@ function startWaveLoop() {
         }
         ctx.globalAlpha = 1;
       }
+    } else if (!document.hidden && currentSkin === 'tape') {
+      wavePhase += 0.06;
+      const playing = isActivePlaying();
+      drawTapeEq(playing);
+      updateTapeKaraoke();
     }
     requestAnimationFrame(draw);
   }
@@ -1518,16 +1868,30 @@ function initSnowAlways() {
 
 /* ===== Инициализация ===== */
 async function init() {
-  buildGramLights();
+  const initIsGram = currentSkin === 'gram';
+  const initIsClassic = currentSkin === 'classic';
+  const initIsTape = currentSkin === 'tape';
+  document.documentElement.classList.toggle('skin-gram', initIsGram);
+  document.documentElement.classList.toggle('skin-tape', initIsTape);
+  document.body.classList.toggle('skin-classic', initIsClassic);
+  document.body.classList.toggle('skin-gram', initIsGram);
+  document.body.classList.toggle('skin-tape', initIsTape);
+  $('viewClassic').hidden = !initIsClassic;
+  $('viewGram').hidden = !initIsGram;
+  if ($('viewTape')) $('viewTape').hidden = !initIsTape;
+  updateSkinBtnHints();
+  if (initIsGram) buildGramLights();
+  else if (initIsClassic) buildClassicLights();
   initSnowAlways();
   addEventListener('resize', () => {
     if (currentSkin === 'classic') buildClassicLights();
-    else { buildGramLights(); refreshMarquees(); }
+    else if (currentSkin === 'gram') { buildGramLights(); refreshMarquees(); }
   });
 
-  // Кнопки-снежинки переключают скин
-  $('skinBtnClassic').onclick = () => setSkin('gram');
-  $('skinBtnGram').onclick = () => setSkin('classic');
+  // Кнопки-снежинки циклично переключают 3 скина
+  $('skinBtnClassic').onclick = cycleSkin;
+  $('skinBtnGram').onclick = cycleSkin;
+  if ($('skinBtnTape')) $('skinBtnTape').onclick = cycleSkin;
 
   // Кнопки классического плеера
   $('play').onclick = () => cur < 0 ? play(0) : toggle();
@@ -1535,6 +1899,19 @@ async function init() {
   $('prev').onclick = prevTrack;
   $('shuffle').onclick = shuffleTrack;
   $('repeat').onclick = toggleRepeat;
+
+  // Кнопки Ретро-кассетника
+  if ($('playTape')) $('playTape').onclick = () => cur < 0 ? play(0) : toggle();
+  if ($('nextTape')) $('nextTape').onclick = nextTrack;
+  if ($('prevTape')) $('prevTape').onclick = prevTrack;
+  if ($('shuffleTape')) $('shuffleTape').onclick = shuffleTrack;
+  if ($('repeatTape')) $('repeatTape').onclick = toggleRepeat;
+  if (cassetteBodyEl) {
+    cassetteBodyEl.onclick = () => cur < 0 ? play(0) : toggle();
+    cassetteBodyEl.onkeydown = ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); cur < 0 ? play(0) : toggle(); }
+    };
+  }
 
   seekClassic.addEventListener('input', () => {
     seeking = true;
@@ -1547,43 +1924,83 @@ async function init() {
     seeking = false;
   });
 
+  if (seekTape) {
+    seekTape.addEventListener('input', () => {
+      seeking = true;
+      const v = Number(seekTape.value) || 0;
+      seekTape.style.setProperty('--p', (v / 10).toFixed(2) + '%');
+      if (tapeWindowLayerEl) tapeWindowLayerEl.style.setProperty('--tape-p', (v / 1000).toFixed(3));
+      if (cur >= 0 && activeDeck().el.duration && $('tCurTape')) $('tCurTape').textContent = fmt(v / 1000 * activeDeck().el.duration);
+    });
+    seekTape.addEventListener('change', () => {
+      if (cur >= 0 && activeDeck().el.duration) activeDeck().el.currentTime = (Number(seekTape.value) || 0) / 1000 * activeDeck().el.duration;
+      seeking = false;
+    });
+  }
+
   // Плейлист-шторка NewYearGram
   $('listBtn').onclick = openSheet;
   $('sheetClose').onclick = closeSheet;
   sheetBackdrop.onclick = closeSheet;
 
+  let remoteSkins = null;
   try {
-    tracks = await (await fetch('tracks.json')).json();
+    const [tracksResp, skinsResp] = await Promise.all([
+      fetch('tracks.json'),
+      fetch('skins.json', { cache: 'no-cache' }).catch(() => null)
+    ]);
+    tracks = await tracksResp.json();
+    if (skinsResp && skinsResp.ok) {
+      remoteSkins = await skinsResp.json().catch(() => null);
+    }
   } catch (e) {
     $('err').hidden = false;
     $('err').textContent = 'Не удалось загрузить tracks.json';
     return;
   }
 
-  const CLASS_NAMES = { 1: 'Elementary', 2: 'Middle' };
-  const activeClass = (() => {
-    let raw = window.PLAYLIST_CLASS;
-    if (raw == null) raw = new URLSearchParams(location.search).get('class');
-    if (raw == null) return null;
-    const s = String(raw).trim().toLowerCase();
-    if (s === '1' || s === 'elementary' || s === 'elem') return 1;
-    if (s === '2' || s === 'middle' || s === 'mid') return 2;
-    return null;
-  })();
+  if (remoteSkins && typeof remoteSkins === 'object') {
+    try { localStorage.setItem('ny_skins_cache', JSON.stringify(remoteSkins)); } catch (_) {}
+    const configured = remoteSkins[ENTRY_KEY];
+    if (SKIN_ORDER.includes(configured)) {
+      DEFAULT_SKIN = configured;
+      if (!userSwitchedSkin && currentSkin !== DEFAULT_SKIN) {
+        currentSkin = DEFAULT_SKIN;
+        const isG = currentSkin === 'gram', isC = currentSkin === 'classic', isT = currentSkin === 'tape';
+        document.documentElement.classList.toggle('skin-gram', isG);
+        document.documentElement.classList.toggle('skin-tape', isT);
+        document.body.classList.toggle('skin-classic', isC);
+        document.body.classList.toggle('skin-gram', isG);
+        document.body.classList.toggle('skin-tape', isT);
+        $('viewClassic').hidden = !isC;
+        $('viewGram').hidden = !isG;
+        if ($('viewTape')) $('viewTape').hidden = !isT;
+        updateSkinBtnHints();
+        if (isG) buildGramLights();
+        else if (isC) buildClassicLights();
+      }
+    }
+  }
+
   const classLabel = activeClass ? (window.PLAYLIST_LABEL || CLASS_NAMES[activeClass]) : '';
 
   if (activeClass) {
     tracks = tracks.filter(t => !Array.isArray(t.classes) || t.classes.includes(activeClass));
-    const badgeEl = document.querySelector('.festive-badge');
-    if (badgeEl) badgeEl.innerHTML = `<span class="spark">✦</span> ${classLabel}`;
-    document.title = `Новогодний вайб 🎄 — ${classLabel} · NewYearGram`;
+    document.querySelectorAll('.festive-badge').forEach(badgeEl => {
+      badgeEl.innerHTML = `<span class="spark">✦</span> ${classLabel}`;
+    });
+    document.title = DEFAULT_SKIN === 'classic'
+      ? `Новогодний вайб 🎄 — ${classLabel}`
+      : `Новогодний вайб 🎄 — ${classLabel} · NewYearGram`;
   }
 
   const n = tracks.length, m10 = n % 10, m100 = n % 100;
   const word = (m10 === 1 && m100 !== 11) ? 'трек' : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) ? 'трека' : 'треков';
+  const tapeWord = (m10 === 1 && m100 !== 11) ? 'кассета' : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) ? 'кассеты' : 'кассет';
   const countStr = `${n} ${word}`;
   $('trackCountClassic').textContent = countStr;
   $('trackCountGram').textContent = classLabel ? `${classLabel} · ${countStr}` : countStr;
+  if ($('trackCountTape')) $('trackCountTape').textContent = `${n} ${tapeWord}`;
 
   if (!tracks.length) {
     setSkin('classic');
@@ -1656,6 +2073,25 @@ async function init() {
     sheetItems.push(srow);
   });
 
+  // 5. Полка кассет и реакции Ретро-кассетника
+  buildTapeShelf();
+  const tapeReactsEl = $('tapeReacts');
+  if (tapeReactsEl) {
+    tapeReactsEl.innerHTML = '';
+    tapeReactBtns = REACTS.map(([k, e]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tape-react';
+      b.dataset.k = k;
+      b.setAttribute('aria-label', `Реакция ${e}`);
+      b.textContent = `${e} 0`;
+      b.onclick = ev => handleReact(cur >= 0 ? cur : 0, k, e, ev);
+      tapeReactsEl.appendChild(b);
+      return b;
+    });
+  }
+  if (tracks.length) updateTapeDeckMeta(0, false);
+
   // Отслеживание свайпов в NewYearGram
   const io = new IntersectionObserver(entries => {
     if (currentSkin !== 'gram') return;
@@ -1698,6 +2134,8 @@ async function init() {
       refreshMarquees();
       syncKaraokeUI(0);
     });
+  } else if (currentSkin === 'classic') {
+    buildClassicLights();
   }
 
   startWaveLoop();

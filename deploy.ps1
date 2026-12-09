@@ -151,6 +151,7 @@ git restore --staged . 2>$null | Out-Null
 
 # 2) Индексируем СТРОГО tracks.json, audio/, lyrics/ и covers/
 $stageTargets = @("tracks.json", "audio")
+if (Test-Path "skins.json") { $stageTargets += "skins.json" }
 if (Test-Path "lyrics") { $stageTargets += "lyrics" }
 if (Test-Path "covers") { $stageTargets += "covers" }
 git add -- $stageTargets 2>&1 | Out-Null
