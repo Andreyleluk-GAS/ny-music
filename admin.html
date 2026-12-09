@@ -41,12 +41,44 @@ header.top {
 .brand h1 { margin: 0; font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; }
 .brand h1 span { background: linear-gradient(135deg, #fff1c2, #f7cf76, #e2a447); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand p { margin: 3px 0 0; color: var(--muted); font-size: 0.84rem; }
+.nav-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .nav-link {
-  display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 12px;
-  color: var(--gold-bright); text-decoration: none; font-size: 0.85rem; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 12px;
+  color: var(--gold-bright); text-decoration: none; font-size: 0.82rem; font-weight: 700;
   background: rgba(247, 207, 118, 0.12); border: 1px solid rgba(247, 207, 118, 0.34);
 }
 .nav-link:hover { background: rgba(247, 207, 118, 0.22); }
+.nav-link.c1 { color: #86efac; background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.38); }
+.nav-link.c1:hover { background: rgba(52, 211, 153, 0.22); }
+.nav-link.c2 { color: #93c5fd; background: rgba(96, 165, 250, 0.12); border-color: rgba(96, 165, 250, 0.38); }
+.nav-link.c2:hover { background: rgba(96, 165, 250, 0.22); }
+
+.filter-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ftab {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05); color: var(--muted); font-family: inherit;
+  font-size: 0.8rem; font-weight: 700; cursor: pointer; transition: all 0.16s ease;
+}
+.ftab:hover { background: rgba(255, 255, 255, 0.11); color: #fff; }
+.ftab.active { background: rgba(247, 207, 118, 0.18); border-color: var(--border-gold); color: var(--gold-bright); }
+.ftab.active.c1 { background: rgba(52, 211, 153, 0.2); border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
+.ftab.active.c2 { background: rgba(96, 165, 250, 0.2); border-color: rgba(96, 165, 250, 0.55); color: #bfdbfe; }
+
+.cls-chk {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 8px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(205, 224, 238, 0.52);
+  font-size: 0.74rem; font-weight: 700; cursor: pointer; user-select: none;
+  transition: all 0.15s ease;
+}
+.cls-chk input { margin: 0; accent-color: #34d399; width: 14px; height: 14px; cursor: pointer; }
+.cls-chk.c2 input { accent-color: #60a5fa; }
+.cls-chk.c1.on { background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.52); color: #86efac; }
+.cls-chk.c2.on { background: rgba(96, 165, 250, 0.16); border-color: rgba(96, 165, 250, 0.52); color: #93c5fd; }
+.tag.c1 { background: rgba(52, 211, 153, 0.14); color: #86efac; }
+.tag.c2 { background: rgba(96, 165, 250, 0.14); color: #93c5fd; }
 
 .box {
   background: var(--panel); border: 1px solid var(--border); border-radius: 20px;
@@ -238,7 +270,11 @@ details.help a { color: #7ce8ff; }
       <h1>NewYear<span>Gram</span> · Админка 🎄</h1>
       <p>Добавление треков, обложек, умных эмодзи и караоке прямо в GitHub (с ПК и телефона)</p>
     </div>
-    <a class="nav-link" href="./">← Открыть плеер</a>
+    <div class="nav-links">
+      <a class="nav-link" href="./">← Все</a>
+      <a class="nav-link c1" href="elementary.html" target="_blank">🎵 Elementary</a>
+      <a class="nav-link c2" href="middle.html" target="_blank">🎵 Middle</a>
+    </div>
   </header>
 
   <!-- 1A. Локальный режим (автоматически на http://localhost:8085) -->
@@ -315,6 +351,11 @@ details.help a { color: #7ce8ff; }
       <h2>📀 Плейлист <span id="plCount" class="pill">0 треков</span></h2>
       <button class="btn sm" id="reloadBtn">↻ Обновить список</button>
     </div>
+    <div class="filter-tabs" id="classFilterBar">
+      <button type="button" class="ftab active" data-filter="all" id="ftAll">Все (0)</button>
+      <button type="button" class="ftab c1" data-filter="1" id="ftC1">Elementary (0)</button>
+      <button type="button" class="ftab c2" data-filter="2" id="ftC2">Middle (0)</button>
+    </div>
     <div id="trackList" class="track-list"></div>
   </section>
 </div>
@@ -345,6 +386,12 @@ details.help a { color: #7ce8ff; }
       <label class="field">Исполнитель
         <input type="text" id="edArtist" placeholder="Например: Нина Бродская">
       </label>
+    </div>
+
+    <div class="btn-row" style="margin-top:10px">
+      <span style="font-size:0.78rem; font-weight:700; color:var(--muted)">Показывать в классах:</span>
+      <label class="cls-chk c1 on" id="edClass1Lbl"><input type="checkbox" id="edClass1" checked><span>Elementary</span></label>
+      <label class="cls-chk c2 on" id="edClass2Lbl"><input type="checkbox" id="edClass2" checked><span>Middle</span></label>
     </div>
 
     <!-- Иконка / Картинка или умный эмодзи -->
@@ -433,6 +480,6 @@ details.help a { color: #7ce8ff; }
 <div class="toast" id="toast" hidden></div>
 
 <script src="emoji.js?v=1"></script>
-<script src="admin.js?v=6"></script>
+<script src="admin.js?v=9"></script>
 </body>
 </html>

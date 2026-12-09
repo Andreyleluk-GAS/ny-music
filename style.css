@@ -1102,6 +1102,31 @@ h1 {
 
 .err { margin: 24px 16px; padding: 14px; border-radius: 16px; background: rgba(255, 77, 109, 0.16); border: 1px solid rgba(255, 77, 109, 0.4); color: #ffc2cc; text-align: center; font-weight: 600; }
 
+.nav-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 95;
+  max-width: min(92vw, 340px);
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(12, 26, 36, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(247, 207, 118, 0.45);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  color: var(--gold-bright);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: toastFade 0.22s ease;
+}
+.nav-toast[hidden] { display: none; }
+@keyframes toastFade { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
 @media (max-height: 700px) {
   .stories { padding: 2px 14px 7px; }
   .story-ring { width: 46px; height: 46px; }

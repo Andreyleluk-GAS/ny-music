@@ -8,6 +8,7 @@ const state = {
   connected: false,      // true в онлайн-режиме (GitHub API)
   tracks: [],            // текущий рабочий массив треков
   originalTracks: [],    // снимок после загрузки
+  classFilter: 'all',    // 'all' | 1 (Elementary) | 2 (Middle)
   nextIdMin: 1,          // минимально допустимый номер следующего стабильного ID
   unregisteredAudio: [], // файлы в локальной audio/, которых нет в tracks.json
   // Локальные ожидающие сохранения/публикации изменения:
@@ -479,6 +480,7 @@ async function openSyncGitModal() {
     const ok = await saveLocalToDisk();
     if (!ok) return;
   }
+  if ($('syncGitModal').hidden) AdminNav.pushAction('sync');
   $('syncGitModal').hidden = false;
   $('syncGitBody').innerHTML = '<div style="padding:12px 0">⏳ Выполняется <code>git fetch origin main</code> и сравнение локальных папок с GitHub...</div>';
   $('syncCodeWrap').style.display = 'none';
@@ -836,7 +838,8 @@ async function publishToGitHub() {
         title: t.title,
         artist: t.artist || '',
         file: t.file,
-        emoji: t.emoji || (window.SmartEmoji ? window.SmartEmoji.pick(t.title, t.artist) : '🎄')
+        emoji: t.emoji || (window.SmartEmoji ? window.SmartEmoji.pick(t.title, t.artist) : '🎄'),
+        classes: getTrackClasses(t)
       };
       if (t.cover) obj.cover = t.cover;
       if (t.lyrics) obj.lyrics = t.lyrics;
@@ -892,7 +895,28 @@ async function publishToGitHub() {
   }
 }
 
-/* ===== Рендер списка треков ===== */
+/* ===== Классы (Elementary = 1, Middle = 2) и рендер списка треков ===== */
+function getTrackClasses(t) {
+  if (!t || !Array.isArray(t.classes)) return [1, 2];
+  const out = [];
+  if (t.classes.includes(1) || t.classes.includes('1')) out.push(1);
+  if (t.classes.includes(2) || t.classes.includes('2')) out.push(2);
+  return out;
+}
+
+function hasClass(t, clsNum) {
+  return getTrackClasses(t).includes(clsNum);
+}
+
+function toggleTrackClass(idx, clsNum, checked) {
+  const t = state.tracks[idx];
+  if (!t) return;
+  const set = new Set(getTrackClasses(t));
+  if (checked) set.add(clsNum); else set.delete(clsNum);
+  t.classes = [1, 2].filter(n => set.has(n));
+  markDirty();
+}
+
 function getTrackCoverSrc(t) {
   const pend = state.pendingCovers.get(t.id);
   if (pend && pend.dataUrl) return pend.dataUrl;
@@ -903,9 +927,41 @@ function getTrackCoverSrc(t) {
 function renderList() {
   const list = $('trackList');
   list.innerHTML = '';
-  $('plCount').textContent = `${state.tracks.length} треков`;
 
+  // Считаем условную сквозную нумерацию для каждого класса
+  const posC1 = new Map();
+  const posC2 = new Map();
+  let c1Count = 0, c2Count = 0;
   state.tracks.forEach((t, i) => {
+    if (hasClass(t, 1)) posC1.set(i, ++c1Count);
+    if (hasClass(t, 2)) posC2.set(i, ++c2Count);
+  });
+
+  if ($('ftAll')) $('ftAll').textContent = `Все (${state.tracks.length})`;
+  if ($('ftC1')) $('ftC1').textContent = `Elementary (${c1Count})`;
+  if ($('ftC2')) $('ftC2').textContent = `Middle (${c2Count})`;
+  document.querySelectorAll('#classFilterBar .ftab').forEach(btn => {
+    const f = btn.dataset.filter;
+    btn.classList.toggle('active', String(state.classFilter) === f);
+  });
+
+  const visibleIndices = [];
+  state.tracks.forEach((t, i) => {
+    if (state.classFilter === 'all' || hasClass(t, state.classFilter)) visibleIndices.push(i);
+  });
+
+  const labelMap = { all: `${state.tracks.length} треков`, 1: `Elementary: ${c1Count}`, 2: `Middle: ${c2Count}` };
+  $('plCount').textContent = labelMap[state.classFilter] || `${state.tracks.length} треков`;
+
+  if (!visibleIndices.length) {
+    list.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);font-size:0.86rem">В этом классе пока нет выбранных треков. Переключитесь на «Все» и отметьте нужные песни.</div>';
+    return;
+  }
+
+  visibleIndices.forEach((i, visPos) => {
+    const t = state.tracks[i];
+    const inC1 = hasClass(t, 1);
+    const inC2 = hasClass(t, 2);
     const isNewOrEdited = state.pendingAudio.has(t.id) || state.pendingCovers.has(t.id) || state.pendingLyrics.has(t.id);
     const card = document.createElement('div');
     card.className = 'item-card' + (isNewOrEdited ? ' dirty' : '');
@@ -929,36 +985,54 @@ function renderList() {
     if (t.lyrics || (state.pendingLyrics.get(t.id))) tags.push('<span class="tag ok">🎤 Караоке</span>');
     else tags.push('<span class="tag">Без текста</span>');
     if (state.pendingAudio.has(t.id)) tags.push('<span class="tag gold">🆕 Новый MP3</span>');
+    if (state.classFilter === 'all') {
+      if (inC1) tags.push(`<span class="tag c1">Elem #${posC1.get(i)}</span>`);
+      if (inC2) tags.push(`<span class="tag c2">Mid #${posC2.get(i)}</span>`);
+      if (!inC1 && !inC2) tags.push('<span class="tag">Скрыт</span>');
+    }
 
     meta.innerHTML = `
       <div class="item-title"></div>
       <div class="item-sub"></div>
       <div class="tags">${tags.join('')}</div>
     `;
-    meta.querySelector('.item-title').textContent = `${i + 1}. ${t.title}`;
+    const displayNum = visPos + 1;
+    meta.querySelector('.item-title').textContent = `${displayNum}. ${t.title}`;
     meta.querySelector('.item-sub').textContent = t.artist || 'Исполнитель не указан';
 
     const acts = document.createElement('div');
     acts.className = 'item-acts';
     acts.innerHTML = `
-      <button class="btn sm" data-act="up" ${i === 0 ? 'disabled' : ''} title="Выше">↑</button>
-      <button class="btn sm" data-act="down" ${i === state.tracks.length - 1 ? 'disabled' : ''} title="Ниже">↓</button>
+      <button class="btn sm" data-act="up" ${visPos === 0 ? 'disabled' : ''} title="Выше">↑</button>
+      <button class="btn sm" data-act="down" ${visPos === visibleIndices.length - 1 ? 'disabled' : ''} title="Ниже">↓</button>
       <button class="btn sm mint" data-act="edit">✏️ Изменить</button>
       <button class="btn sm danger" data-act="del" title="Удалить трек">🗑️</button>
+      <label class="cls-chk c1${inC1 ? ' on' : ''}" title="Показывать в Elementary">
+        <input type="checkbox" data-cls="1"${inC1 ? ' checked' : ''}><span>Elem</span>
+      </label>
+      <label class="cls-chk c2${inC2 ? ' on' : ''}" title="Показывать в Middle">
+        <input type="checkbox" data-cls="2"${inC2 ? ' checked' : ''}><span>Mid</span>
+      </label>
     `;
-    acts.querySelector('[data-act="up"]').onclick = () => moveTrack(i, -1);
-    acts.querySelector('[data-act="down"]').onclick = () => moveTrack(i, 1);
+    acts.querySelector('[data-act="up"]').onclick = () => {
+      if (visPos > 0) swapTracks(i, visibleIndices[visPos - 1]);
+    };
+    acts.querySelector('[data-act="down"]').onclick = () => {
+      if (visPos < visibleIndices.length - 1) swapTracks(i, visibleIndices[visPos + 1]);
+    };
     acts.querySelector('[data-act="edit"]').onclick = () => openEditor(i);
     acts.querySelector('[data-act="del"]').onclick = () => deleteTrack(i);
+    acts.querySelectorAll('input[data-cls]').forEach(inp => {
+      inp.onchange = () => toggleTrackClass(i, Number(inp.dataset.cls), inp.checked);
+    });
 
     card.append(thumb, meta, acts);
     list.appendChild(card);
   });
 }
 
-function moveTrack(i, delta) {
-  const j = i + delta;
-  if (j < 0 || j >= state.tracks.length) return;
+function swapTracks(i, j) {
+  if (i < 0 || j < 0 || i >= state.tracks.length || j >= state.tracks.length || i === j) return;
   const tmp = state.tracks[i];
   state.tracks[i] = state.tracks[j];
   state.tracks[j] = tmp;
@@ -1001,7 +1075,8 @@ async function handleNewMp3Files(fileList) {
       title: meta.title,
       artist: meta.artist,
       file: `audio/track${num}${ext}`,
-      emoji
+      emoji,
+      classes: [1, 2]
     };
     state.tracks.push(track);
     if (firstAddedIdx < 0) firstAddedIdx = state.tracks.length - 1;
@@ -1087,6 +1162,11 @@ async function openEditor(idx) {
   $('edTitle').value = t.title || '';
   $('edArtist').value = t.artist || '';
   $('edEmoji').value = t.emoji || '';
+  const c1 = hasClass(t, 1), c2 = hasClass(t, 2);
+  $('edClass1').checked = c1;
+  $('edClass2').checked = c2;
+  $('edClass1Lbl').classList.toggle('on', c1);
+  $('edClass2Lbl').classList.toggle('on', c2);
   $('edAudioInfo').textContent = state.pendingAudio.has(t.id)
     ? `Выбран новый файл: ${state.pendingAudio.get(t.id).file.name}`
     : `Текущий файл: ${t.file}`;
@@ -1120,6 +1200,7 @@ async function openEditor(idx) {
     $('edLyrics').value = '';
   }
 
+  if ($('editModal').hidden) AdminNav.pushAction('edit');
   $('editModal').hidden = false;
 }
 
@@ -1160,6 +1241,10 @@ function saveEditor() {
   t.title = title;
   t.artist = artist;
   t.emoji = emoji;
+  const cls = [];
+  if ($('edClass1').checked) cls.push(1);
+  if ($('edClass2').checked) cls.push(2);
+  t.classes = cls;
 
   // Обложка
   if (modalCoverDraft === null) {
@@ -1245,6 +1330,7 @@ function startSyncTool() {
   if (audioSrc) {
     $('syncAudio').src = audioSrc;
   }
+  if ($('syncBox').hidden) AdminNav.pushAction('syncBox');
   $('syncBox').hidden = false;
   updateSyncDisplay();
 }
@@ -1267,6 +1353,15 @@ $('reloadBtn').onclick = () => (state.localMode ? detectAndLoadLocal(true) : loa
 $('openSyncGitBtn').onclick = openSyncGitModal;
 $('rescanLocalBtn').onclick = () => detectAndLoadLocal(true);
 $('closeSyncGitBtn').onclick = () => { $('syncGitModal').hidden = true; };
+document.querySelectorAll('#classFilterBar .ftab').forEach(btn => {
+  btn.onclick = () => {
+    const f = btn.dataset.filter;
+    state.classFilter = f === 'all' ? 'all' : Number(f);
+    renderList();
+  };
+});
+$('edClass1').onchange = () => $('edClass1Lbl').classList.toggle('on', $('edClass1').checked);
+$('edClass2').onchange = () => $('edClass2Lbl').classList.toggle('on', $('edClass2').checked);
 $('forgetTokenBtn').onclick = () => {
   localStorage.removeItem('ny_adm_token');
   $('ghToken').value = '';
@@ -1416,6 +1511,11 @@ $('syncDoneBtn').onclick = () => {
 };
 
 document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') {
+    if (!$('syncBox').hidden) { stopSyncAudio(); $('syncBox').hidden = true; return; }
+    if (!$('editModal').hidden) { closeEditor(); return; }
+    if (!$('syncGitModal').hidden) { $('syncGitModal').hidden = true; return; }
+  }
   if ($('editModal').hidden || $('syncBox').hidden) return;
   if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
   if (ev.code === 'Space') {
@@ -1424,7 +1524,84 @@ document.addEventListener('keydown', ev => {
   }
 });
 
+/* ===== Навигация для аппаратной кнопки «Назад» (Android) в админке ===== */
+const AdminNav = {
+  rootArmed: false,
+  exitArmedUntil: 0,
+  armRoot() {
+    if (this.rootArmed) return;
+    try {
+      window.history.pushState({ nyAdminRole: 'root' }, '', location.href);
+      this.rootArmed = true;
+    } catch (_) {}
+  },
+  pushAction(role) {
+    this.exitArmedUntil = 0;
+    this.armRoot();
+    try {
+      window.history.pushState({ nyAdminRole: role }, '', location.href);
+    } catch (_) {}
+  },
+  init() {
+    try {
+      window.history.replaceState({ nyAdminRole: 'base' }, '', location.href);
+    } catch (_) {}
+
+    const arm = () => this.armRoot();
+    window.addEventListener('pointerdown', arm, { passive: true, capture: true });
+    window.addEventListener('click', arm, { passive: true, capture: true });
+    window.addEventListener('keydown', arm, { passive: true, capture: true });
+
+    window.addEventListener('popstate', ev => {
+      const st = ev.state || {};
+      // 1. Закрываем тапалку таймкодов
+      if (!$('syncBox').hidden) {
+        stopSyncAudio();
+        $('syncBox').hidden = true;
+        this.exitArmedUntil = 0;
+        if (st.nyAdminRole === 'base') this.rootArmed = false;
+        return;
+      }
+      // 2. Закрываем модалку редактирования трека
+      if (!$('editModal').hidden) {
+        closeEditor();
+        this.exitArmedUntil = 0;
+        if (st.nyAdminRole === 'base') this.rootArmed = false;
+        return;
+      }
+      // 3. Закрываем модалку синхронизации с GitHub
+      if (!$('syncGitModal').hidden) {
+        $('syncGitModal').hidden = true;
+        this.exitArmedUntil = 0;
+        if (st.nyAdminRole === 'base') this.rootArmed = false;
+        return;
+      }
+      // 4. Защита от случайного выхода при несохранённых правках (или двойное «Назад»)
+      if (st.nyAdminRole === 'base') {
+        this.rootArmed = false;
+        const now = Date.now();
+        if (now < this.exitArmedUntil) {
+          this.exitArmedUntil = 0;
+          return;
+        }
+        this.exitArmedUntil = now + 2500;
+        toast(state.dirty
+          ? '⚠️ Есть несохранённые изменения! Нажмите «Назад» ещё раз для выхода'
+          : 'Нажмите «Назад» ещё раз для выхода', 2500);
+      }
+    });
+
+    window.addEventListener('beforeunload', ev => {
+      if (state.dirty) {
+        ev.preventDefault();
+        ev.returnValue = '';
+      }
+    });
+  }
+};
+
 // Старт
+AdminNav.init();
 loadCfg();
 loadPlaylist(false);
 })();

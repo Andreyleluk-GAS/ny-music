@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="skin-gram">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -9,9 +9,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
-<body class="skin-classic">
+<body class="skin-gram">
 <div class="bg-glow" aria-hidden="true">
   <span class="orb orb-gold"></span>
   <span class="orb orb-ruby"></span>
@@ -19,8 +19,8 @@
 </div>
 <canvas id="snow" aria-hidden="true"></canvas>
 
-<!-- ==================== СКИН 1: Классический (по умолчанию) ==================== -->
-<div id="viewClassic" class="view-classic">
+<!-- ==================== СКИН 1: Классический ==================== -->
+<div id="viewClassic" class="view-classic" hidden>
   <div class="garland-wrap" aria-hidden="true">
     <svg class="garland-wire" viewBox="0 0 1000 44" preserveAspectRatio="none">
       <path d="M0,4 Q125,40 250,10 T500,10 T750,10 T1000,4" fill="none" stroke="rgba(255,215,130,.28)" stroke-width="2.2"/>
@@ -124,8 +124,8 @@
   </footer>
 </div>
 
-<!-- ==================== СКИН 2: NewYearGram (Reels / Stories) ==================== -->
-<div id="viewGram" class="view-gram" hidden>
+<!-- ==================== СКИН 2: NewYearGram (Reels / Stories, по умолчанию) ==================== -->
+<div id="viewGram" class="view-gram">
   <div class="app" id="app">
     <ul class="lights-gram" id="lightsGram" aria-hidden="true"></ul>
 
@@ -190,10 +190,11 @@
   <div class="desktop-hint" aria-hidden="true">↑ ↓ свайп треков · Пробел — пауза</div>
 </div>
 
+<div id="navToast" class="nav-toast" role="status" aria-live="polite" hidden></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="config.js"></script>
 <script src="emoji.js?v=1"></script>
 <script src="art.js?v=6"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

@@ -13,12 +13,112 @@ const seekClassic = $('seek');
 
 const REACTS = [['fire', '🔥'], ['tree', '🎄'], ['snow', '❄️']];
 let tracks = [], cur = -1, visibleIdx = 0;
-let currentSkin = 'classic'; // По умолчанию открывается первая версия
+let currentSkin = 'gram'; // По умолчанию сразу открывается NewYearGram
 let classicCards = [], slides = [], storyBtns = [], sheetItems = [];
 let userStarted = false, repeatOne = false, hasSwiped = false;
 let programmaticScroll = false, scrollLockTimer = null;
 let karaokeEnabled = localStorage.getItem('ny_karaoke') !== '0';
 const lyricsCache = new Map();
+
+/* ===== Навигация для аппаратной кнопки «Назад» (Android / Chromium-совместимый History API) ===== */
+const Nav = {
+  history: [],
+  navigatingBack: false,
+  exitArmedUntil: 0,
+  toastTimer: null,
+  rootArmed: false,
+  showToast(msg, ms = 2500) {
+    const el = $('navToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  },
+  // Вызывается во время реального жеста пользователя (не пропускается Chrome History Intervention)
+  armRoot() {
+    if (this.rootArmed) return;
+    try {
+      window.history.pushState({ nyRole: 'root' }, '', location.href);
+      this.rootArmed = true;
+    } catch (_) {}
+  },
+  pushAction(role) {
+    this.exitArmedUntil = 0;
+    this.armRoot();
+    try {
+      window.history.pushState({ nyRole: role }, '', location.href);
+    } catch (_) {}
+  },
+  recordTrack(fromIdx, toIdx) {
+    if (this.navigatingBack) return;
+    if (fromIdx == null || fromIdx < 0 || fromIdx === toIdx) return;
+    if (this.history[this.history.length - 1] !== fromIdx) {
+      this.history.push(fromIdx);
+      if (this.history.length > 15) this.history.shift();
+    }
+    this.pushAction('track');
+  },
+  init() {
+    try {
+      window.history.replaceState({ nyRole: 'base' }, '', location.href);
+    } catch (_) {}
+
+    // На первый реальный жест пользователя ставим нескипаемый корневой барьер для защиты выхода
+    const onGesture = () => { this.armRoot(); };
+    window.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
+    window.addEventListener('click', onGesture, { passive: true, capture: true });
+    window.addEventListener('keydown', onGesture, { passive: true, capture: true });
+
+    window.addEventListener('popstate', ev => {
+      const st = ev.state || {};
+      // 1. Закрываем выдвижную шторку плейлиста
+      if (sheetEl && !sheetEl.hidden) {
+        closeSheet();
+        this.exitArmedUntil = 0;
+        if (st.nyRole === 'base') this.rootArmed = false;
+        return;
+      }
+      // 2. Возвращаемся из классического скина в главный NewYearGram
+      if (currentSkin === 'classic' && tracks.length > 0) {
+        setSkin('gram', true);
+        this.exitArmedUntil = 0;
+        if (st.nyRole === 'base') this.rootArmed = false;
+        return;
+      }
+      // 3. Возвращаемся к предыдущему треку в истории переходов
+      if (this.history.length > 0) {
+        const prevIdx = this.history.pop();
+        if (prevIdx >= 0 && prevIdx < tracks.length) {
+          this.navigatingBack = true;
+          try {
+            const shouldPlay = isActivePlaying();
+            if (currentSkin === 'gram') scrollToSlide(prevIdx);
+            if (shouldPlay && prevIdx !== cur) play(prevIdx);
+          } finally {
+            setTimeout(() => { this.navigatingBack = false; }, 600);
+          }
+          this.exitArmedUntil = 0;
+          if (st.nyRole === 'base') this.rootArmed = false;
+          return;
+        }
+      }
+      // 4. Защита от случайного выхода на корневом экране (двойное нажатие в течение 2.5 сек)
+      if (st.nyRole === 'base') {
+        this.rootArmed = false;
+        const now = Date.now();
+        if (now < this.exitArmedUntil) {
+          this.exitArmedUntil = 0;
+          const el = $('navToast');
+          if (el) el.hidden = true;
+          return;
+        }
+        this.exitArmedUntil = now + 2500;
+        this.showToast('Нажмите «Назад» ещё раз для выхода', 2500);
+      }
+    });
+  }
+};
 
 function renderBadgeInto(el, t) {
   if (!el || !t) return;
@@ -532,6 +632,8 @@ function play(i, startAtSec = 0) {
   const nextDeck = outgoing.length > 0 ? pickDeckForSwitch(outgoing) : activeDeck();
   activeIdx = decks.indexOf(nextDeck);
 
+  const prevCur = cur;
+  if (prevCur >= 0 && prevCur !== i) Nav.recordTrack(prevCur, i);
   if (cur >= 0 && slides[cur]) {
     slides[cur].scrub.value = 0;
     slides[cur].scrub.style.setProperty('--p', '0%');
@@ -601,9 +703,8 @@ function play(i, startAtSec = 0) {
   if (i + 1 < tracks.length) ensureSlideLyrics(i + 1);
   sync();
 
-  if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: 'NewYearGram · Новогодний вайб' });
-  }
+  updateMediaMetadata(t);
+  updateMediaPosition();
 }
 
 function pauseAll() {
@@ -678,7 +779,9 @@ function scrollToSlide(i, instant = false) {
 
 function goToTrack(i, shouldPlay = true) {
   if (!tracks.length) return;
+  const prevIdx = currentSkin === 'gram' ? visibleIdx : cur;
   const idx = (i + tracks.length) % tracks.length;
+  if (prevIdx >= 0 && prevIdx !== idx) Nav.recordTrack(prevIdx, idx);
   if (currentSkin === 'gram') scrollToSlide(idx);
   if (shouldPlay) play(idx);
 }
@@ -743,12 +846,17 @@ function sync() {
     s.statusText.textContent = isThis ? 'В эфире' : (n === cur ? 'На паузе' : 'Нажми · Слушать');
   });
   highlightStory(cur >= 0 ? cur : visibleIdx);
+  updateMediaPosition();
 }
 
 /* ===== Переключение скина по кнопке «снежинка» ===== */
-function setSkin(skin) {
+function setSkin(skin, fromBack = false) {
+  const prevSkin = currentSkin;
   currentSkin = skin;
   const isGram = skin === 'gram';
+  if (!fromBack && !isGram && prevSkin === 'gram') {
+    Nav.pushAction('classic');
+  }
   document.documentElement.classList.toggle('skin-gram', isGram);
   document.body.classList.toggle('skin-classic', !isGram);
   document.body.classList.toggle('skin-gram', isGram);
@@ -808,7 +916,10 @@ decks.forEach(d => {
     }
   });
   d.el.addEventListener('loadedmetadata', () => {
-    if (d === activeDeck() && cur >= 0) setAllProgress(cur, seekClassic.value, undefined, fmt(d.el.duration));
+    if (d === activeDeck() && cur >= 0) {
+      setAllProgress(cur, seekClassic.value, undefined, fmt(d.el.duration));
+      updateMediaPosition();
+    }
   });
   d.el.addEventListener('timeupdate', () => {
     if (d !== activeDeck() || cur < 0) return;
@@ -828,12 +939,68 @@ decks.forEach(d => {
   });
 });
 
+function updateMediaMetadata(t) {
+  if (!('mediaSession' in navigator) || !t) return;
+  try {
+    const artwork = [];
+    if (t.cover) {
+      const absUrl = new URL(t.cover, location.href).href;
+      artwork.push({ src: absUrl, sizes: '640x640', type: t.cover.endsWith('.png') ? 'image/png' : 'image/webp' });
+    }
+    const album = window.PLAYLIST_LABEL ? `NewYearGram · ${window.PLAYLIST_LABEL}` : 'NewYearGram · Новогодний вайб';
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title || '',
+      artist: t.artist || '',
+      album,
+      artwork
+    });
+  } catch (_) {}
+}
+
+function updateMediaPosition() {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    const playing = isActivePlaying();
+    navigator.mediaSession.playbackState = cur < 0 ? 'none' : (playing ? 'playing' : 'paused');
+    const d = activeDeck();
+    if (cur >= 0 && d && d.el && isFinite(d.el.duration) && d.el.duration > 0 && navigator.mediaSession.setPositionState) {
+      navigator.mediaSession.setPositionState({
+        duration: d.el.duration,
+        playbackRate: 1,
+        position: Math.max(0, Math.min(d.el.duration, d.el.currentTime || 0))
+      });
+    }
+  } catch (_) {}
+}
+
 if ('mediaSession' in navigator) {
   const m = navigator.mediaSession;
-  m.setActionHandler('play', resumeActive);
-  m.setActionHandler('pause', pauseAll);
-  m.setActionHandler('previoustrack', prevTrack);
-  m.setActionHandler('nexttrack', nextTrack);
+  const safeSet = (act, fn) => { try { m.setActionHandler(act, fn); } catch (_) {} };
+  safeSet('play', resumeActive);
+  safeSet('pause', pauseAll);
+  safeSet('previoustrack', prevTrack);
+  safeSet('nexttrack', nextTrack);
+  safeSet('seekto', details => {
+    const d = activeDeck();
+    if (cur >= 0 && d && d.el && isFinite(d.el.duration) && details && isFinite(details.seekTime)) {
+      d.el.currentTime = Math.max(0, Math.min(d.el.duration, details.seekTime));
+      updateMediaPosition();
+    }
+  });
+  safeSet('seekbackward', details => {
+    const d = activeDeck();
+    if (cur >= 0 && d && d.el) {
+      d.el.currentTime = Math.max(0, (d.el.currentTime || 0) - ((details && details.seekOffset) || 10));
+      updateMediaPosition();
+    }
+  });
+  safeSet('seekforward', details => {
+    const d = activeDeck();
+    if (cur >= 0 && d && d.el && isFinite(d.el.duration)) {
+      d.el.currentTime = Math.min(d.el.duration, (d.el.currentTime || 0) + ((details && details.seekOffset) || 10));
+      updateMediaPosition();
+    }
+  });
 }
 
 /* ===== Реакции и синхронизация между обоими скинами ===== */
@@ -1225,7 +1392,11 @@ function buildSlide(t, i, total, counts, mine) {
   return slideObj;
 }
 
-function openSheet() { sheetBackdrop.hidden = false; sheetEl.hidden = false; }
+function openSheet() {
+  if (sheetEl.hidden) Nav.pushAction('sheet');
+  sheetBackdrop.hidden = false;
+  sheetEl.hidden = false;
+}
 function closeSheet() { sheetBackdrop.hidden = true; sheetEl.hidden = true; }
 
 /* ===== Гирлянды и постоянный снег ===== */
@@ -1303,7 +1474,7 @@ function initSnowAlways() {
 
 /* ===== Инициализация ===== */
 async function init() {
-  buildClassicLights();
+  buildGramLights();
   initSnowAlways();
   addEventListener('resize', () => {
     if (currentSkin === 'classic') buildClassicLights();
@@ -1345,11 +1516,39 @@ async function init() {
     return;
   }
 
+  const CLASS_NAMES = { 1: 'Elementary', 2: 'Middle' };
+  const activeClass = (() => {
+    let raw = window.PLAYLIST_CLASS;
+    if (raw == null) raw = new URLSearchParams(location.search).get('class');
+    if (raw == null) return null;
+    const s = String(raw).trim().toLowerCase();
+    if (s === '1' || s === 'elementary' || s === 'elem') return 1;
+    if (s === '2' || s === 'middle' || s === 'mid') return 2;
+    return null;
+  })();
+  const classLabel = activeClass ? (window.PLAYLIST_LABEL || CLASS_NAMES[activeClass]) : '';
+
+  if (activeClass) {
+    tracks = tracks.filter(t => !Array.isArray(t.classes) || t.classes.includes(activeClass));
+    const badgeEl = document.querySelector('.festive-badge');
+    if (badgeEl) badgeEl.innerHTML = `<span class="spark">✦</span> ${classLabel}`;
+    document.title = `Новогодний вайб 🎄 — ${classLabel} · NewYearGram`;
+  }
+
   const n = tracks.length, m10 = n % 10, m100 = n % 100;
   const word = (m10 === 1 && m100 !== 11) ? 'трек' : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) ? 'трека' : 'треков';
   const countStr = `${n} ${word}`;
   $('trackCountClassic').textContent = countStr;
-  $('trackCountGram').textContent = countStr;
+  $('trackCountGram').textContent = classLabel ? `${classLabel} · ${countStr}` : countStr;
+
+  if (!tracks.length) {
+    setSkin('classic');
+    $('err').hidden = false;
+    $('err').textContent = classLabel
+      ? `В плейлисте «${classLabel}» пока нет выбранных треков`
+      : 'Плейлист пока пуст';
+    return;
+  }
 
   const counts = await Store.loadCounts(), mine = Store.mine();
   const usedEmojis = tracks.map(x => x.emoji).filter(Boolean);
@@ -1420,6 +1619,7 @@ async function init() {
       if (!ent.isIntersecting || ent.intersectionRatio < 0.6) continue;
       const idx = Number(ent.target.dataset.idx);
       if (idx === visibleIdx) continue;
+      if (!programmaticScroll) Nav.recordTrack(visibleIdx, idx);
       visibleIdx = idx;
       if (!hasSwiped && idx > 0) {
         hasSwiped = true;
@@ -1445,8 +1645,19 @@ async function init() {
     else if (ev.key === ' ') { ev.preventDefault(); cur < 0 ? play(currentSkin === 'gram' ? visibleIdx : 0) : toggle(); }
   });
 
+  if (currentSkin === 'gram') {
+    buildGramLights();
+    ensureSlideLyrics(0);
+    if (tracks.length > 1) ensureSlideLyrics(1);
+    requestAnimationFrame(() => {
+      refreshMarquees();
+      syncKaraokeUI(0);
+    });
+  }
+
   startWaveLoop();
   startLiveCounts();
+  Nav.init();
 }
 
 let busy = false;

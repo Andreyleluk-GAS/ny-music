@@ -64,6 +64,14 @@ function readLocalTracks() {
   return JSON.parse(fs.readFileSync(TRACKS_PATH, 'utf8'));
 }
 
+function normalizeClasses(val) {
+  if (!Array.isArray(val)) return [1, 2];
+  const out = [];
+  if (val.includes(1) || val.includes('1') || val.includes('elementary')) out.push(1);
+  if (val.includes(2) || val.includes('2') || val.includes('middle')) out.push(2);
+  return out;
+}
+
 function writeLocalTracks(tracks) {
   const clean = tracks.map(t => {
     const obj = {
@@ -71,7 +79,8 @@ function writeLocalTracks(tracks) {
       title: String(t.title || 'Без названия').trim(),
       artist: String(t.artist || '').trim(),
       file: String(t.file || '').replace(/\\/g, '/'),
-      emoji: String(t.emoji || '🎄').trim()
+      emoji: String(t.emoji || '🎄').trim(),
+      classes: normalizeClasses(t.classes)
     };
     if (t.cover) obj.cover = String(t.cover).replace(/\\/g, '/');
     if (t.lyrics) obj.lyrics = String(t.lyrics).replace(/\\/g, '/');

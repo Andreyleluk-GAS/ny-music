@@ -191,7 +191,8 @@ async function handleApi(req, res, pathname) {
           title: item.title || path.basename(rel, path.extname(rel)),
           artist: item.artist || '',
           file: rel,
-          emoji: item.emoji || '🎄'
+          emoji: item.emoji || '🎄',
+          classes: [1, 2]
         });
         existingFiles.add(rel);
         writeLocalTracks(tracks);
